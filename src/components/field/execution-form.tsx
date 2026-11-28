@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
 import { saveExecution } from "@/app/(portal)/portal/field/execution-actions";
 import { faultDomains } from "@/lib/validation/execution";
@@ -81,6 +82,11 @@ export function ExecutionForm({ ownerId, ticketId, version, items, previous }: {
     <label className="block text-sm font-medium">Diagnóstico<textarea name="diagnosis" value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} required minLength={10} maxLength={10000} className="mt-1 block min-h-24 w-full rounded border p-2" /></label>
     <label className="block text-sm font-medium">Serviço realizado ou encaminhamento<textarea name="solution" value={solution} onChange={(event) => setSolution(event.target.value)} required minLength={10} maxLength={10000} className="mt-1 block min-h-24 w-full rounded border p-2" /></label>
     <fieldset className="space-y-3"><legend className="mb-2 font-medium">Checklist</legend>{items.map((item) => <label key={item.item_code} className="flex items-start gap-3 text-sm"><input type="hidden" name="itemCode" value={item.item_code} /><input type="checkbox" name={`answer:${item.item_code}`} checked={answers[item.item_code] ?? false} onChange={(event) => setAnswers((current) => ({ ...current, [item.item_code]: event.target.checked }))} className="mt-1 size-5" /><span>{item.label}{item.required ? " (obrigatório para conclusão)" : ""}</span></label>)}</fieldset>
-    <button type="submit" className="w-full rounded bg-cyan-700 px-4 py-3 font-semibold text-white">Salvar execução</button>
+    <ExecutionSubmitButton />
   </fieldset></form></div>;
+}
+
+function ExecutionSubmitButton() {
+  const { pending } = useFormStatus();
+  return <button type="submit" disabled={pending} aria-busy={pending} className="min-h-12 w-full rounded-lg bg-cyan-700 px-4 py-3 font-semibold text-white transition disabled:cursor-wait disabled:opacity-60">{pending ? "Salvando execução…" : "Salvar execução"}</button>;
 }
