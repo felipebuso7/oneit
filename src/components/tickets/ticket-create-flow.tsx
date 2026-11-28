@@ -36,11 +36,11 @@ export function TicketCreateFlow(props: Props) {
   const [contractId, setContractId] = useState("");
   const [requesterId, setRequesterId] = useState("");
   const [requesterSearch, setRequesterSearch] = useState("");
-  const [requesterOpen, setRequesterOpen] = useState(false);
+  const [requesterOpen, setRequesterOpenState] = useState(false);
   const [requesterActiveIndex, setRequesterActiveIndex] = useState(-1);
   const [locationId, setLocationId] = useState("");
   const [locationSearch, setLocationSearch] = useState("");
-  const [locationOpen, setLocationOpen] = useState(false);
+  const [locationOpen, setLocationOpenState] = useState(false);
   const [categoryId, setCategoryId] = useState("");
   const [search, setSearch] = useState("");
   const [offeringId, setOfferingId] = useState("");
@@ -49,6 +49,24 @@ export function TicketCreateFlow(props: Props) {
   const [impact, setImpact] = useState<"LOW" | "MEDIUM" | "HIGH">("LOW");
   const [urgency, setUrgency] = useState<"LOW" | "MEDIUM" | "HIGH">("LOW");
   const [slaPolicyId, setSlaPolicyId] = useState("");
+  useEffect(() => {
+    const closeOther = (event: Event) => {
+      const opened = (event as CustomEvent<string>).detail;
+      if (opened !== "requester") setRequesterOpen(false);
+      if (opened !== "location") setLocationOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setRequesterOpen(false); setLocationOpen(false); } };
+    window.addEventListener("oneit:combobox-open", closeOther);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => { window.removeEventListener("oneit:combobox-open", closeOther); window.removeEventListener("keydown", closeOnEscape); };
+  }, []);
+  const setRequesterOpen = (value: boolean) => { if (value) window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: "requester" })); setRequesterOpenState(value); };
+  const setLocationOpen = (value: boolean) => { if (value) window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: "location" })); setLocationOpenState(value); };
+  function openCombobox(name: "requester" | "location") {
+    window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: name }));
+    if (name === "requester") setRequesterOpen(true);
+    else setLocationOpen(true);
+  }
   useEffect(() => {
     const input = document.querySelector<HTMLInputElement>('input[name="requesterContactPhone"]');
     if (!input) return;
