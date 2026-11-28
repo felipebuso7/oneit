@@ -28,6 +28,10 @@ function formatPhone(value: string) {
   return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
 }
 
+function normalizeSearchText(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR");
+}
+
 export function TicketCreateFlow(props: Props) {
   const { organizations, customers, contracts, slaPolicies, locations, categories, subcategories, offerings, collaborators, requesterEmails = [], departments } = props;
   const [step, setStep] = useState<"closed" | "catalog" | "form">("closed");
@@ -101,10 +105,11 @@ export function TicketCreateFlow(props: Props) {
   const eligibleSlaPolicies = slaPolicies.filter((item) => (!item.contract_id || item.contract_id === selectedContractId) && (item.contract_id === null || item.priority === selectedPriority));
   const selectedSla = eligibleSlaPolicies.find((item) => item.id === slaPolicyId);
   const customerCollaborators = collaborators.filter((item) => item.organization_id === organizationId && item.customer_id === customerId);
+  const normalizedRequesterSearch = normalizeSearchText(requesterSearch);
   const visibleRequesters = customerCollaborators.filter((item) => {
     const email = requesterEmails.find((entry) => entry.collaborator_id === item.id)?.email ?? "";
     const polo = locations.find((location) => location.id === item.location_id);
-    return `${item.full_name} ${email} ${polo?.name ?? ""}`.toLocaleLowerCase("pt-BR").includes(requesterSearch.toLocaleLowerCase("pt-BR"));
+    return normalizeSearchText(`${item.full_name} ${email} ${polo?.name ?? ""}`).includes(normalizedRequesterSearch);
   });
   useEffect(() => {
     const select = document.querySelector('select[name="contractId"]') as HTMLSelectElement | null;
