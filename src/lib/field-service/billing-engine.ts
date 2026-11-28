@@ -1,13 +1,21 @@
 export type BillingMaterial = { code?: string; description: string; quantity: number; unitPrice: number };
 export type BillingOrder = { id: string; ticket: string; title: string; company?: string; department?: string; technician?: string; externalOs?: string; completedAt?: string; state?: string; administrativeStatus?: string; lpuCode?: string; lpuDescription?: string; servicePrice: number; materials?: BillingMaterial[] };
 export type BillingLine = { orderId: string; ticket: string; externalOs?: string; company: string; department: string; technician: string; code?: string; description: string; kind: "SERVICE" | "MATERIAL"; quantity: number; unitPrice: number; total: number };
-export type BillingSummary = { competence: string; orders: BillingOrder[]; lines: BillingLine[]; macro: Array<{ code?: string; description: string; kind: BillingLine["kind"]; orders: number; quantity: number; total: number }>; serviceTotal: number; materialTotal: number; total: number };
+export type BillingExclusion = { orderId: string; ticket: string; reason: "OUTSIDE_COMPETENCE" | "NOT_COMPLETED" | "NOT_VALIDATED" | "NO_PRICING" };
+export type BillingSummary = { competence: string; orders: BillingOrder[]; excluded: BillingExclusion[]; lines: BillingLine[]; macro: Array<{ code?: string; description: string; kind: BillingLine["kind"]; orders: number; quantity: number; total: number }>; serviceTotal: number; materialTotal: number; total: number };
 
 const cents = (value: number) => Math.round((Number.isFinite(value) ? value : 0) * 100);
 const money = (value: number) => cents(value) / 100;
 
 export function buildBillingSummary(competence: string, source: BillingOrder[]): BillingSummary {
-  const orders = source.filter((order) => order.completedAt?.startsWith(competence) && (!order.state || order.state === "Concluído") && (!order.administrativeStatus || ["CLOSED", "CONCLUDED", "VALIDATED"].includes(order.administrativeStatus)));
+  const excluded: BillingExclusion[] = [];
+  const orders = source.filter((order) => {
+    if (!order.completedAt?.startsWith(competence)) { excluded.push({ orderId: order.id, ticket: order.ticket, reason: "OUTSIDE_COMPETENCE" }); return false; }
+    if (order.state && order.state !== "Concluído") { excluded.push({ orderId: order.id, ticket: order.ticket, reason: "NOT_COMPLETED" }); return false; }
+    if (order.administrativeStatus && !["CLOSED", "CONCLUDED", "VALIDATED"].includes(order.administrativeStatus)) { excluded.push({ orderId: order.id, ticket: order.ticket, reason: "NOT_VALIDATED" }); return false; }
+    if (!(order.servicePrice > 0) && !(order.materials ?? []).some((item) => item.quantity > 0 && item.unitPrice > 0)) { excluded.push({ orderId: order.id, ticket: order.ticket, reason: "NO_PRICING" }); return false; }
+    return true;
+  });
   const lines: BillingLine[] = [];
   orders.forEach((order) => {
     const context = { orderId: order.id, ticket: order.ticket, externalOs: order.externalOs, company: order.company ?? "", department: order.department ?? "", technician: order.technician ?? "" };
@@ -18,7 +26,7 @@ export function buildBillingSummary(competence: string, source: BillingOrder[]):
   lines.forEach((line) => { const key = `${line.kind}:${line.code ?? line.description}`; const current = macroMap.get(key) ?? { code: line.code, description: line.description, kind: line.kind, orders: 0, quantity: 0, total: 0 }; current.orders += 1; current.quantity = money(current.quantity + line.quantity); current.total = money(current.total + line.total); macroMap.set(key, current); });
   const serviceTotal = money(lines.filter((line) => line.kind === "SERVICE").reduce((sum, line) => sum + line.total, 0));
   const materialTotal = money(lines.filter((line) => line.kind === "MATERIAL").reduce((sum, line) => sum + line.total, 0));
-  return { competence, orders, lines, macro: [...macroMap.values()], serviceTotal, materialTotal, total: money(serviceTotal + materialTotal) };
+  return { competence, orders, excluded, lines, macro: [...macroMap.values()], serviceTotal, materialTotal, total: money(serviceTotal + materialTotal) };
 }
 
 export function billingCsv(summary: BillingSummary): string {

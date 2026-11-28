@@ -23,6 +23,13 @@ describe("billing engine", () => {
     ]);
     expect(summary.orders.map((order) => order.id)).toEqual(["os-closed"]);
     expect(summary.total).toBe(80);
+    expect(summary.excluded).toEqual([expect.objectContaining({ orderId: "os-open", reason: "NOT_COMPLETED" })]);
+  });
+
+  it("registra a justificativa quando uma OS elegível não possui composição financeira", () => {
+    const summary = buildBillingSummary("2026-10", [{ id: "os-unpriced", ticket: "INC-UNPRICED", title: "Sem preço", completedAt: "2026-10-12T10:00:00Z", state: "Concluído", servicePrice: 0 }]);
+    expect(summary.orders).toHaveLength(0);
+    expect(summary.excluded).toEqual([{ orderId: "os-unpriced", ticket: "INC-UNPRICED", reason: "NO_PRICING" }]);
   });
 
   it("cobra a composição aprovada sem repetir material de consumo já incluído", () => {
