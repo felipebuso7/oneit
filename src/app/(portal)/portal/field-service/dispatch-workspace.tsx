@@ -145,6 +145,23 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     }
   }
 
+  function resendLastDispatch() {
+    if (!lastDispatch?.accessUrl || !isShareableAccessLink(lastDispatch.accessUrl)) {
+      setMessage("O link seguro desta OS não está disponível para reenvio. Gere um novo acesso antes de comunicar.");
+      return;
+    }
+    const phone = whatsappRecipient(lastDispatch.technician.mobile || lastDispatch.technician.phone || "");
+    if (!phone) {
+      setMessage("O técnico atual não possui um telefone válido cadastrado para WhatsApp.");
+      return;
+    }
+    const address = lastDispatch.location ? `${lastDispatch.location.name} · ${[lastDispatch.location.street, lastDispatch.location.street_number, lastDispatch.location.complement, lastDispatch.location.district, lastDispatch.location.postal_code, lastDispatch.location.city, lastDispatch.location.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
+    const body = [`ONEIT · ORDEM DE SERVIÇO ${lastDispatch.ticket.ticket_number}`, "", "📍 ONDE IR", address, "", "📅 AGENDAMENTO", `${new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · ${shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}`, "", "🔧 SERVIÇO A EXECUTAR", lastDispatch.ticket.title, "", "🔗 ABRIR OS NO ONEIT", lastDispatch.accessUrl, "Mensagem atualizada pelo OneIT. Confirme o envio no WhatsApp."].join("\n");
+    const opened = window.open(`https://wa.me/${phone}?text=${encodeURIComponent(body)}`, "_blank", "noopener,noreferrer");
+    if (!opened) void navigator.clipboard?.writeText(body);
+    setMessage("Reenvio preparado com os dados atuais do técnico e do agendamento.");
+  }
+
   return <div className="mt-6 space-y-5">
     {unlinkedTechnicians > 0 ? <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span><strong>{unlinkedTechnicians} vínculo(s) legado(s) precisam ser regularizados.</strong> O despacho pode usar o técnico operacional ativo, mas revise o cadastro para completar a fonte administrativa.</span><Link href="/portal/technicians" className="font-semibold underline">Revisar cadastros</Link></div> : null}
     {waiting.length > 0 && !technicians.length && unavailableTechnicians > 0 ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950"><span><strong>Nenhum técnico está disponível para despacho.</strong> Existem {unavailableTechnicians} técnico(s) vinculado(s), mas com status indisponível. Habilite o despacho no cadastro antes de agendar.</span><Link href="/portal/technicians" className="font-semibold underline">Abrir técnicos</Link></div> : null}
@@ -155,7 +172,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       <Link href="/portal/review" className="rounded-xl border border-slate-200 bg-white p-4 hover:border-sky-300"><span className="block text-sm text-slate-600">Aguardando validação</span><strong className="mt-1 block text-2xl text-slate-900">{pendingReviews.length}</strong></Link>
     </div>
     {message ? <p role="status" aria-live="polite" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">{message}</p> : null}
-    {lastDispatch ? <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-label="Despacho confirmado"><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Visita agendada e comunicação preparada</p><h2 className="mt-1 font-semibold text-emerald-950">{lastDispatch.ticket.ticket_number} · {lastDispatch.technician.full_name}</h2><p className="mt-1 text-sm text-emerald-900">{lastDispatch.location?.city ?? "Local não informado"} · {new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}</p><p className="mt-2 text-xs text-emerald-800">O técnico deve abrir o link público recebido no WhatsApp. O OneIT não considera a mensagem enviada até a confirmação no WhatsApp.</p></section> : null}
+    {lastDispatch ? <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-label="Despacho confirmado"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Visita agendada e comunicação preparada</p><h2 className="mt-1 font-semibold text-emerald-950">{lastDispatch.ticket.ticket_number} · {lastDispatch.technician.full_name}</h2><p className="mt-1 text-sm text-emerald-900">{lastDispatch.location?.city ?? "Local não informado"} · {new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}</p></div><button type="button" onClick={resendLastDispatch} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Reenviar pelo WhatsApp</button></div><p className="mt-2 text-xs text-emerald-800">O técnico deve abrir o link público recebido no WhatsApp. O OneIT não considera a mensagem enviada até a confirmação no WhatsApp.</p></section> : null}
     <div className="flex justify-end"><button type="button" onClick={() => router.refresh()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-900">Atualizar fila</button></div>
     <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <section aria-label="Fila de despacho" className="min-w-0 rounded-xl border border-slate-200 bg-white">
