@@ -51,7 +51,7 @@ export function CheckInForm({ ticketId, ownerId, version, eventType, label }: { 
     <input name="latitude" type="hidden" value={position?.latitude ?? ""} />
     <input name="longitude" type="hidden" value={position?.longitude ?? ""} />
     <input name="accuracy" type="hidden" value={position?.accuracy ?? ""} />
-    <button type="button" disabled={locating} onClick={locate} className="rounded border px-4 py-2 text-sm font-medium disabled:opacity-50">{locating ? "Obtendo GPS…" : "Coletar localização"}</button>
+    <button type="button" disabled={locating} onClick={locate} className="min-h-12 w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-800 disabled:opacity-50">{locating ? "Obtendo GPS…" : "Coletar localização"}</button>
     <p role="status" className="text-sm text-slate-600">{message}</p>
     {!position ? <label className="block text-sm">Justificativa para ausência de localização<textarea name="justification" required minLength={10} maxLength={1000} className="mt-1 block w-full rounded border p-2" /></label> : null}
     <label className="flex items-start gap-2 text-sm"><input type="checkbox" required className="mt-1" />Autorizo salvar este check-in (OS, GPS e justificativa) neste dispositivo até a confirmação do servidor.</label>
