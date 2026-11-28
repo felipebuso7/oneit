@@ -142,6 +142,23 @@ body {
 [data-oneit-data-table] td {
   overflow-wrap: anywhere;
 }
+[data-oneit-data-table] th {
+  color: var(--oneit-muted);
+  font-size: var(--oneit-text-xs);
+  font-weight: 700;
+  letter-spacing: .04em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+[data-oneit-data-table] tbody tr {
+  border-top: 1px solid color-mix(in srgb, var(--oneit-line) 75%, transparent);
+  transition: background-color 120ms ease;
+}
+[data-oneit-data-table] tbody tr:hover { background: var(--oneit-surface-muted); }
+[data-oneit-data-table] tbody tr:focus-within { background: var(--oneit-brand-100); }
+[data-oneit-data-table] td { padding-block: 12px; vertical-align: middle; }
+[data-oneit-data-table] :is(td, th)[data-numeric] { text-align: right; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 900px) {
   [data-oneit-data-table] {
