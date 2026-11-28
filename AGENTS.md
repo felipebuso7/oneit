@@ -93,3 +93,29 @@ O sistema existente deve ser protegido: não reconstruir indiscriminadamente, su
 Para cada intervenção, seguir o protocolo: **ANALISAR → MEDIR → IDENTIFICAR → IMPLEMENTAR → TESTAR → CORRIGIR → RETESTAR → VALIDAR → VERSIONAR → PUBLICAR**. Trabalhar de forma incremental e reversível, manter pontos de recuperação no Git, usar homologação para mudanças relevantes e interromper a promoção quando houver regressão até que sua causa seja corrigida.
 
 O objetivo de produto é manter o ONEIT corporativo, intuitivo, fluido, confiável e comercialmente apresentável. Entregas devem ser implementadas efetivamente; relatórios e recomendações não substituem execução. Impedimentos externos devem ser descritos com causa e recurso mínimo necessário, enquanto atividades independentes continuam normalmente.
+
+## Diretriz permanente — ONEIT Field Service Management (próximas 13 missões)
+
+O repositório, o diretório local, o projeto GitHub, o projeto Vercel e o banco Supabase em escopo devem corresponder exclusivamente ao ONEIT — Field Service Management. Antes de qualquer alteração ou publicação, confirmar o remoto, a branch, o projeto de deploy e o ambiente de dados; não alterar outros projetos.
+
+### Congelamento temporário de escopo
+
+Suspender novas funcionalidades não relacionadas ao escopo operacional existente. A capacidade de engenharia deve priorizar conclusão de implementações pendentes, correção de defeitos, estabilidade, integridade de dados, performance, usabilidade, qualidade visual, consistência de interfaces, facilidade de uso e maturidade comercial.
+
+### Autorização e limites
+
+As missões autorizam o uso de arquivos locais do ONEIT, terminal, PowerShell, navegador, automação, código-fonte, dependências tecnicamente justificadas, testes, GitHub, Supabase e Vercel quando esses recursos estiverem disponíveis e autorizados. Não solicitar confirmações redundantes para decisões técnicas rotineiras já abrangidas, mas respeitar permissões efetivas, autenticação, sandbox e controles de acesso. É proibido realizar despesas adicionais, operações destrutivas, expor credenciais ou alterar projetos sem relação com o ONEIT.
+
+### Protocolo obrigatório
+
+Para cada deficiência confirmada, executar: **REPRODUZIR → IDENTIFICAR A CAUSA → IMPLEMENTAR → TESTAR → CORRIGIR → RETESTAR → VALIDAR → VERSIONAR → PUBLICAR**. Auditoria, diagnóstico, recomendação, documentação, checklist ou contagem de testes não substituem a implementação quando a correção estiver no escopo. Diferenciar sempre implementado, testado, homologado, publicado e bloqueado.
+
+### Proteção contra regressões
+
+Preservar funcionalidades, dados produtivos, históricos operacionais, regras de negócio, integridade financeira, permissões, RLS, segregação multiempresa e identidade visual. Antes de intervenções relevantes, estabelecer uma referência e um ponto seguro de recuperação no Git. Trabalhar incrementalmente, com alterações reversíveis; não reescrever a aplicação indiscriminadamente.
+
+### Publicação e comprovação
+
+Ao final de cada missão, executar os gates aplicáveis, criar commit rastreável, fazer push e publicar somente a versão aprovada. Mudanças abrangentes devem ser validadas inicialmente em homologação/preview. Commit, push, build local e preview não equivalem a deployment produtivo. Confirmar o commit, build/versão, domínio e smoke test efetivamente publicados. Se houver impedimento externo, registrar precisamente a causa e o recurso mínimo necessário, prosseguindo com o trabalho independente.
+
+Essas diretrizes aplicam-se permanentemente às próximas 13 missões de engenharia e evolução do ONEIT.
