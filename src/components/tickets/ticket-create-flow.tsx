@@ -56,9 +56,16 @@ export function TicketCreateFlow(props: Props) {
       if (opened !== "location") setLocationOpenState(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setRequesterOpenState(false); setLocationOpenState(false); } };
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest('[role="listbox"], [aria-label="Selecionar solicitante"], input[aria-label="Buscar localidade"]')) return;
+      setRequesterOpenState(false);
+      setLocationOpenState(false);
+    };
     window.addEventListener("oneit:combobox-open", closeOther);
     window.addEventListener("keydown", closeOnEscape);
-    return () => { window.removeEventListener("oneit:combobox-open", closeOther); window.removeEventListener("keydown", closeOnEscape); };
+    document.addEventListener("pointerdown", closeOnOutsidePointer);
+    return () => { window.removeEventListener("oneit:combobox-open", closeOther); window.removeEventListener("keydown", closeOnEscape); document.removeEventListener("pointerdown", closeOnOutsidePointer); };
   }, []);
   const setRequesterOpen = (value: boolean) => { if (value) window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: "requester" })); setRequesterOpenState(value); };
   const setLocationOpen = (value: boolean) => { if (value) window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: "location" })); setLocationOpenState(value); };
