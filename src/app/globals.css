@@ -262,7 +262,7 @@ textarea {
 .oneit-state::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--oneit-brand-700); }
 .oneit-state__icon { display: inline-flex; width: 2rem; height: 2rem; align-items: center; justify-content: center; margin-bottom: 0.55rem; border-radius: 999px; background: var(--oneit-brand-100); color: var(--oneit-brand-700); font-size: 1.1rem; font-weight: 800; }
 .oneit-state--loading::before { background: var(--oneit-orange); }
-.oneit-state--loading { background: linear-gradient(110deg, #fff 0%, #fffaf6 100%); }
+.oneit-state--loading { background: var(--oneit-surface); }
 .oneit-state--empty::before { background: #94a3b8; }
 .oneit-state--empty .oneit-state__icon { background: #f1f5f9; color: #64748b; }
 .oneit-state--error::before { background: #dc2626; }
