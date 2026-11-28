@@ -24,7 +24,11 @@ const nextConfig: NextConfig = {
   // Permite validar builds isolados sem reutilizar uma saída bloqueada por outro processo local.
   distDir: process.env.ONEIT_NEXT_DIST_DIR || ".next",
   async headers() {
-    return [{ source: "/(.*)", headers: [
+    return [{ source: "/_next/static/:path*", headers: [
+      { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+    ] }, { source: "/_next/image", headers: [
+      { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
+    ] }, { source: "/(.*)", headers: [
       { key: "Referrer-Policy", value: "no-referrer" },
       { key: "X-Frame-Options", value: "DENY" },
       { key: "X-Content-Type-Options", value: "nosniff" },
