@@ -71,7 +71,7 @@ export function TicketCreateFlow(props: Props) {
     document.addEventListener("pointerdown", closeOnOutsidePointer);
     return () => { window.removeEventListener("oneit:combobox-open", closeOther); window.removeEventListener("keydown", closeOnEscape); document.removeEventListener("pointerdown", closeOnOutsidePointer); };
   }, []);
-  const setRequesterOpen = (value: boolean) => { if (value) window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: "requester" })); setRequesterOpenState(value); };
+  const setRequesterOpen = (value: boolean) => { if (value) { window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: "requester" })); setRequesterActiveIndex(0); } setRequesterOpenState(value); };
   const setLocationOpen = (value: boolean) => { if (value) window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: "location" })); setLocationOpenState(value); };
   useEffect(() => {
     const input = document.querySelector<HTMLInputElement>('input[name="requesterContactPhone"]');
@@ -111,6 +111,26 @@ export function TicketCreateFlow(props: Props) {
     const polo = locations.find((location) => location.id === item.location_id);
     return normalizeSearchText(`${item.full_name} ${email} ${polo?.name ?? ""}`).includes(normalizedRequesterSearch);
   });
+  useEffect(() => {
+    const onRequesterKey = (event: KeyboardEvent) => {
+      if (!requesterOpen || document.activeElement?.getAttribute("aria-label") !== "Buscar solicitante") return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        setRequesterActiveIndex((current) => {
+          const next = event.key === "ArrowDown" ? current + 1 : current - 1;
+          return visibleRequesters.length ? (next + visibleRequesters.length) % visibleRequesters.length : -1;
+        });
+      } else if (event.key === "Enter" && requesterActiveIndex >= 0 && visibleRequesters[requesterActiveIndex]) {
+        event.preventDefault();
+        const item = visibleRequesters[requesterActiveIndex];
+        setRequesterId(item.id);
+        setRequesterSearch(item.full_name);
+        setRequesterOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onRequesterKey);
+    return () => window.removeEventListener("keydown", onRequesterKey);
+  }, [requesterOpen, requesterActiveIndex, visibleRequesters]);
   useEffect(() => {
     const select = document.querySelector('select[name="contractId"]') as HTMLSelectElement | null;
     if (!select) return;
