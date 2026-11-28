@@ -47,6 +47,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [whatsappPhone, setWhatsappPhone] = useState("");
+  const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
   const [lastDispatch, setLastDispatch] = useState<DispatchSummary | null>(null);
   const ordersByTicket = useMemo(() => new Map(orders.map((order) => [order.ticket_id, order])), [orders]);
   const locationsById = useMemo(() => new Map(locations.map((location) => [location.id, location])), [locations]);
@@ -69,6 +70,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     setShift("");
     setMessage("");
     setWhatsappPhone("");
+    setWhatsappUrl(null);
   }
 
   async function dispatch(event: React.FormEvent<HTMLFormElement>) {
@@ -83,6 +85,9 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     }
     setSubmitting(true);
     setMessage("");
+    // Reserve the new tab while the click gesture is still active. Mobile
+    // browsers block window.open when it happens only after awaited requests.
+    const whatsappTab = window.open("about:blank", "_blank", "noopener,noreferrer");
     try {
       const response = await fetch("/api/field-service/dispatch", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -97,6 +102,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         }),
       });
       if (!response.ok) {
+        whatsappTab?.close();
         const result = await response.json() as { code?: string };
         setMessage(dispatchErrors[result.code ?? ""] ?? "Despacho não concluído. Atualize a fila e tente novamente.");
         return;
@@ -119,6 +125,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         } catch { /* O despacho já foi persistido; a geração do acesso pode ser refeita pelo gestor. */ }
       }
       if (!accessUrl || !isShareableAccessLink(accessUrl)) {
+        whatsappTab?.close();
         setMessage("A visita foi registrada, mas o link público seguro não foi gerado. Não foi aberto um link autenticado por engano; gere um novo acesso antes de comunicar o técnico.");
         router.refresh();
         return;
@@ -131,14 +138,19 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         const contact = dispatchedContact;
         const waze = dispatchedLocation ? `https://waze.com/ul?q=${encodeURIComponent(`${dispatchedLocation.street ?? ""} ${dispatchedLocation.street_number ?? ""}, ${dispatchedLocation.city}, ${dispatchedLocation.state_code ?? "SP"}`)}` : "";
         const body = [`ONEIT · ORDEM DE SERVIÇO ${dispatchedTicket.ticket_number}`, "", `📍 ONDE IR`, address, ...(waze ? [`Rota Waze: ${waze}`] : []), "", `📅 AGENDAMENTO`, `${new Date(`${scheduledDate}T12:00:00`).toLocaleDateString("pt-BR")} · ${shiftWindow.label}`, "", `👤 QUEM PROCURAR`, `${contact?.name ?? "Contato da localidade"}${contact?.mobile || contact?.phone ? ` · ${contact.mobile || contact.phone}` : ""}`, "", `🔧 SERVIÇO A EXECUTAR`, dispatchedTicket.title, "", `🔗 ABRIR OS NO ONEIT`, accessUrl, ...(accessCode ? [`Código temporário: ${accessCode}`] : []), "Mensagem preparada pelo OneIT. Confirme o envio no WhatsApp."].join("\n");
-        const whatsappWindow = globalThis.window.open(`https://wa.me/${recipient}?text=${encodeURIComponent(body)}`, "_blank", "noopener,noreferrer");
-        if (!whatsappWindow) void navigator.clipboard?.writeText(body);
+        const url = `https://wa.me/${recipient}?text=${encodeURIComponent(body)}`;
+        setWhatsappUrl(url);
+        if (whatsappTab) whatsappTab.location.href = url;
+        else void navigator.clipboard?.writeText(body);
+      } else {
+        whatsappTab?.close();
       }
       setLastDispatch({ ticket: dispatchedTicket, technician: dispatchedTechnician, location: dispatchedLocation, contact: dispatchedContact, date: scheduledDate, shift, accessUrl, accessCode });
       setMessage(`Visita agendada para ${dispatchedTechnician.full_name}. WhatsApp preparado com o link público seguro da OS.`);
       setSelectedId(null);
       router.refresh();
     } catch {
+      whatsappTab?.close();
       setMessage("Não foi possível conectar ao servidor. Confira a conexão e tente novamente.");
     } finally {
       setSubmitting(false);
@@ -171,7 +183,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       <Metric label="Em campo" count={active.filter((order) => isInField(order.status, "order")).length} />
       <Link href="/portal/review" className="rounded-xl border border-slate-200 bg-white p-4 hover:border-sky-300"><span className="block text-sm text-slate-600">Aguardando validação</span><strong className="mt-1 block text-2xl text-slate-900">{pendingReviews.length}</strong></Link>
     </div>
-    {message ? <p role="status" aria-live="polite" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">{message}</p> : null}
+    {message ? <div role="status" aria-live="polite" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">{message}{whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noreferrer" className="mt-2 block font-semibold underline">Abrir o WhatsApp manualmente</a> : null}</div> : null}
     {lastDispatch ? <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-label="Despacho confirmado"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Visita agendada e comunicação preparada</p><h2 className="mt-1 font-semibold text-emerald-950">{lastDispatch.ticket.ticket_number} · {lastDispatch.technician.full_name}</h2><p className="mt-1 text-sm text-emerald-900">{lastDispatch.location?.city ?? "Local não informado"} · {new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}</p></div><button type="button" onClick={resendLastDispatch} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Reenviar pelo WhatsApp</button></div><p className="mt-2 text-xs text-emerald-800">O técnico deve abrir o link público recebido no WhatsApp. O OneIT não considera a mensagem enviada até a confirmação no WhatsApp.</p></section> : null}
     <div className="flex justify-end"><button type="button" onClick={() => router.refresh()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-900">Atualizar fila</button></div>
     <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">

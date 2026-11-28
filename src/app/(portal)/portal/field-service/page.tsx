@@ -54,8 +54,9 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
   const unavailableTechnicians = (technicianResult.data ?? []).filter((technician) => technician.active && linkedOperationalIds.has(technician.id) && ["UNAVAILABLE", "OFFLINE", "VACATION"].includes(technician.status)).length;
   // Uma OS sem chamado operacional ativo é residual (por exemplo, após cancelamento
   // ou limpeza administrativa) e não pode voltar a aparecer no despacho.
-  const activeTicketIds = new Set((ticketResult.data ?? [])
-    .filter((ticket) => ticket.operational_status !== "CANCELLED" && ticket.administrative_status !== "CLOSED")
+   const activeTicketIds = new Set((ticketResult.data ?? [])
+     .filter((ticket) => !["CANCELLED", "CLOSED"].includes(ticket.operational_status))
+     .filter((ticket) => ticket.administrative_status !== "CLOSED")
     .map((ticket) => ticket.id));
   const visibleOrders = (orderResult.data ?? []).filter((order) => activeTicketIds.has(order.ticket_id));
 

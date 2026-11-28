@@ -5,7 +5,7 @@ language sql stable security definer set search_path=public as $$
     jsonb_build_object('ticket_id', so.ticket_id, 'status', so.status)
   from public.service_orders so join public.tickets t on t.id = so.ticket_id
   where (target_organization_id is null or so.organization_id = target_organization_id)
-    and (t.operational_status = 'CANCELLED' or t.administrative_status = 'CLOSED')
+     and (t.operational_status in ('CANCELLED','CLOSED') or t.administrative_status = 'CLOSED')
     and so.status not in ('CANCELLED','COMPLETED','VALIDATED')
   union all
   select 'ORPHAN_ROUTE_STOP', 'route_stop', rs.id,
