@@ -52,21 +52,16 @@ export function TicketCreateFlow(props: Props) {
   useEffect(() => {
     const closeOther = (event: Event) => {
       const opened = (event as CustomEvent<string>).detail;
-      if (opened !== "requester") setRequesterOpen(false);
-      if (opened !== "location") setLocationOpen(false);
+      if (opened !== "requester") setRequesterOpenState(false);
+      if (opened !== "location") setLocationOpenState(false);
     };
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setRequesterOpen(false); setLocationOpen(false); } };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setRequesterOpenState(false); setLocationOpenState(false); } };
     window.addEventListener("oneit:combobox-open", closeOther);
     window.addEventListener("keydown", closeOnEscape);
     return () => { window.removeEventListener("oneit:combobox-open", closeOther); window.removeEventListener("keydown", closeOnEscape); };
   }, []);
   const setRequesterOpen = (value: boolean) => { if (value) window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: "requester" })); setRequesterOpenState(value); };
   const setLocationOpen = (value: boolean) => { if (value) window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: "location" })); setLocationOpenState(value); };
-  function openCombobox(name: "requester" | "location") {
-    window.dispatchEvent(new CustomEvent("oneit:combobox-open", { detail: name }));
-    if (name === "requester") setRequesterOpen(true);
-    else setLocationOpen(true);
-  }
   useEffect(() => {
     const input = document.querySelector<HTMLInputElement>('input[name="requesterContactPhone"]');
     if (!input) return;
@@ -104,7 +99,6 @@ export function TicketCreateFlow(props: Props) {
     const polo = locations.find((location) => location.id === item.location_id);
     return `${item.full_name} ${email} ${polo?.name ?? ""}`.toLocaleLowerCase("pt-BR").includes(requesterSearch.toLocaleLowerCase("pt-BR"));
   });
-  useEffect(() => { setRequesterActiveIndex(visibleRequesters.length ? 0 : -1); }, [requesterSearch, customerId]);
   useEffect(() => {
     const select = document.querySelector('select[name="contractId"]') as HTMLSelectElement | null;
     if (!select) return;
