@@ -74,10 +74,10 @@ describe("catálogo autenticado", () => {
     expect(ticketsPage).not.toContain('from("service_offerings").select("id, subcategory_id, code, name").eq("active", true)');
   });
 
-  it("restringe administração e SLA aos descendentes do catálogo organizacional", () => {
+  it("restringe administração do catálogo e SLA centralizado à organização autorizada", () => {
     expect(page).toContain('in("category_id", categoryIds)');
     expect(page).toContain('in("subcategory_id", subcategoryIds)');
-    expect(slaPage).toContain('in("category_id", categoryIds)');
-    expect(slaPage).toContain('in("subcategory_id", subcategoryIds)');
+    expect(slaPage).toContain('in("organization_id", ids)');
+    expect(slaPage).toContain('["ORG_ADMIN", "SUPER_ADMIN"]');
   });
 });
