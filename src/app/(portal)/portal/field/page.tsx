@@ -56,7 +56,7 @@ export default async function FieldPage({ searchParams }: PageProps) {
   if (usageError || evidenceError) throw new Error("Não foi possível carregar os registros de materiais e evidências da OS.");
   if (materialError) redirect("/portal/field?message=O+catálogo+de+materiais+não+foi+carregado.+Verifique+o+cadastro+da+organização+e+tente+novamente.");
 
-  return <section className="mx-auto max-w-5xl p-5 sm:p-8">
+  return <section data-field-mobile-portal className="mx-auto max-w-5xl p-5 sm:p-8">
     <OneitPageHeader eyebrow="Campo" title="Agenda Técnicos" description="Atendimentos atribuídos, deslocamento e execução da OS." />
     <OfflineQueue ownerId={user.id} />
     <OfflineMaterialQueue ownerId={user.id} />

@@ -60,6 +60,11 @@ main:has(section[aria-label="Jornada do atendimento"]) select { min-height: 44px
   [data-field-visit-card] form button[type="submit"],
   [data-field-visit-card] form button[type="button"] { width: 100%; }
 }
+[data-field-mobile-portal] button,
+[data-field-mobile-portal] input,
+[data-field-mobile-portal] select,
+[data-field-mobile-portal] textarea { min-height: 44px; }
+[data-field-mobile-portal] button { touch-action: manipulation; }
 
 html[data-oneit-sidebar="collapsed"] {
   --oneit-sidebar-width: 4.5rem;
