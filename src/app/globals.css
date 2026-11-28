@@ -39,6 +39,15 @@
   --oneit-text-xl: 28px;
   --oneit-shadow-sm: 0 1px 2px rgb(15 23 42 / 0.06);
   --oneit-shadow-md: 0 4px 14px rgb(15 23 42 / 0.08);
+  /* Semantic tokens: components should consume these instead of page-specific colors. */
+  --oneit-success: #047857;
+  --oneit-success-surface: #ecfdf5;
+  --oneit-warning: #b45309;
+  --oneit-warning-surface: #fffbeb;
+  --oneit-danger: #b91c1c;
+  --oneit-danger-surface: #fef2f2;
+  --oneit-info: #075985;
+  --oneit-info-surface: #f0f9ff;
 }
 
 /* Guided workflow mobile: keep field actions comfortable and discoverable. */
@@ -257,6 +266,10 @@ textarea {
   background: var(--oneit-surface);
   box-shadow: 0 2px 10px rgb(31 41 51 / 0.045);
 }
+.oneit-metric-card--success { border-color: #a7f3d0; background: var(--oneit-success-surface); }
+.oneit-metric-card--warning { border-color: #fde68a; background: var(--oneit-warning-surface); }
+.oneit-metric-card--danger { border-color: #fecaca; background: var(--oneit-danger-surface); }
+.oneit-metric-card--info { border-color: #bae6fd; background: var(--oneit-info-surface); }
 
 .oneit-state { position: relative; overflow: hidden; }
 .oneit-state::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--oneit-brand-700); }
@@ -309,6 +322,8 @@ textarea {
 .oneit-btn--action:hover { background: var(--oneit-orange-dark); box-shadow: 0 3px 8px rgb(243 108 33 / 0.2); }
 .oneit-btn--secondary { border: 1px solid var(--oneit-line); background: white; color: var(--oneit-petrol-900); }
 .oneit-btn--secondary:hover { background: #f4f8f8; }
+.oneit-btn--danger { background: var(--oneit-danger); color: #fff; }
+.oneit-btn--danger:hover { background: #991b1b; box-shadow: 0 3px 8px rgb(185 28 28 / 0.2); }
 
 /* Mobile touch/readability baseline: prevent browser zoom on form controls and
    keep primary actions comfortable for one-handed field use. */
