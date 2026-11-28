@@ -55,6 +55,11 @@ main:has(section[aria-label="Jornada do atendimento"]) button { min-height: 48px
 main:has(section[aria-label="Jornada do atendimento"]) textarea,
 main:has(section[aria-label="Jornada do atendimento"]) input,
 main:has(section[aria-label="Jornada do atendimento"]) select { min-height: 44px; }
+@media (max-width: 640px) {
+  [data-field-visit-card] { padding: var(--oneit-space-4); }
+  [data-field-visit-card] form button[type="submit"],
+  [data-field-visit-card] form button[type="button"] { width: 100%; }
+}
 
 html[data-oneit-sidebar="collapsed"] {
   --oneit-sidebar-width: 4.5rem;
