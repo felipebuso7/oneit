@@ -76,6 +76,13 @@ html[data-oneit-portal-sidebar="expanded"] { --oneit-portal-sidebar-width: 16rem
   -ms-overflow-style: none;
 }
 .oneit-portal-sidebar-light > nav::-webkit-scrollbar { width: 0; height: 0; }
+[data-oneit-ticket-form] label { line-height: 1.35; }
+[data-oneit-ticket-form] input,
+[data-oneit-ticket-form] select,
+[data-oneit-ticket-form] textarea { border-color: var(--oneit-line); border-radius: var(--oneit-radius-md); }
+[data-oneit-ticket-form] input:focus,
+[data-oneit-ticket-form] select:focus,
+[data-oneit-ticket-form] textarea:focus { border-color: var(--oneit-brand-700); box-shadow: 0 0 0 3px var(--oneit-focus-ring); outline: none; }
 .oneit-portal-content > main { padding-block: var(--oneit-space-8) !important; }
 
 @media (max-width: 767px) {
