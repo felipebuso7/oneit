@@ -104,6 +104,7 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans);
   font-size: 14px;
+  line-height: 1.45;
 }
 
 [data-oneit-data-table] {
@@ -171,6 +172,7 @@ textarea {
   background: var(--oneit-surface);
   padding: 16px 20px;
   box-shadow: var(--oneit-shadow-sm);
+  flex-wrap: wrap;
 }
 
 .oneit-page-header__content { flex: 1 1 auto; }
@@ -262,7 +264,7 @@ textarea {
 
 .oneit-card {
   border: 1px solid var(--oneit-line);
-  border-radius: 12px;
+  border-radius: var(--oneit-radius-lg);
   background: var(--oneit-surface);
   box-shadow: 0 2px 10px rgb(31 41 51 / 0.045);
 }
@@ -332,6 +334,9 @@ textarea {
   select,
   textarea { font-size: 16px; }
   .oneit-btn { min-height: 48px; padding-inline: 16px; }
+  .oneit-page-header__actions { width: 100%; }
+  .oneit-page-header__actions > a,
+  .oneit-page-header__actions > button { flex: 1 1 auto; }
 }
 
 [data-oneit-status] { border: 1px solid transparent; letter-spacing: .01em; }
