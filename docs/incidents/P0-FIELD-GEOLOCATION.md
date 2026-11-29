@@ -102,3 +102,12 @@ Ainda não homologado em produção: a versão corrigida não foi publicada nest
 - Foi criado `src/lib/field-service/distance-billing.ts`, que impede que distância em linha reta ou cálculo pendente resulte em quilometragem faturável. Ida/retorno só são calculados quando o método é `ROAD_ROUTING`.
 - Foram adicionados testes de rota confirmada, linha reta não faturável e provedor indisponível.
 - Dependência externa real: para cálculo rodoviário produtivo é necessária configuração de um provedor autorizado (URL, credencial, limites e política de retenção). Nenhuma integração fictícia foi ativada.
+
+## Missão 05 — auditoria de regressão
+
+- Suíte automatizada completa: **188 arquivos e 448 testes aprovados**.
+- Auditoria estática de migrations: **231 migrations encontradas, nenhum alerta estático**.
+- Lint do Field Service: 0 erros; 1 warning existente em `src/components/field-service/partner-code-gate.tsx` sobre dependência de `useEffect` (`submit`).
+- Cobertura existente confirma contratos de aceite, deslocamento, check-in, checkout, RTO, BM, idempotência, RLS e concorrência de revisão.
+- Lacunas não simuladas como evidência real: Safari/iPhone físico, Android/Chrome físico, abertura real pelo WhatsApp, fechamento/reabertura de navegador real, rede móvel instável, falha real do Supabase/provedor de rotas e carga concorrente produtiva.
+- Não houve mutação em dados produtivos nem homologação no domínio de produção nesta execução.
