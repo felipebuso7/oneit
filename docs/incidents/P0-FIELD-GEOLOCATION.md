@@ -78,3 +78,12 @@ O técnico autoriza a geolocalização, visualiza a mensagem de localização re
 - Coordenada, precisão, horário e status ficam persistidos em `service_order_location_events`/`service_order_travel_metrics`.
 - Repetição segura não cria duplicidade e não permite avanço incompatível.
 - Testes automatizados passam e o cenário controlado é validado em navegador móvel real.
+
+## Correção implementada na Missão 02
+
+- Commit `7714e3b`: a rota de eventos passou a diferenciar estado inválido, localização inválida, acesso expirado/bloqueado, erro de dados e indisponibilidade de persistência; somente falhas de credencial continuam como `ACCESS_INVALID`.
+- A interface agora distingue localização capturada localmente de localização persistida. A mensagem de sucesso só é exibida após resposta HTTP 2xx.
+- O handoff token/código permanece no `sessionStorage` durante a sessão do navegador, permitindo recarga/reabertura da página no mesmo contexto sem perder a jornada. O token continua sujeito à expiração, revogação e validação RPC.
+- Foram adicionados 3 testes de regressão, totalizando 10 testes aprovados no conjunto direcionado.
+
+Ainda não homologado em produção: a versão corrigida não foi publicada neste ambiente e não houve teste em Safari iOS/Chrome Android com token real.
