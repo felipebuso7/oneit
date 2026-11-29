@@ -111,3 +111,14 @@ Ainda não homologado em produção: a versão corrigida não foi publicada nest
 - Cobertura existente confirma contratos de aceite, deslocamento, check-in, checkout, RTO, BM, idempotência, RLS e concorrência de revisão.
 - Lacunas não simuladas como evidência real: Safari/iPhone físico, Android/Chrome físico, abertura real pelo WhatsApp, fechamento/reabertura de navegador real, rede móvel instável, falha real do Supabase/provedor de rotas e carga concorrente produtiva.
 - Não houve mutação em dados produtivos nem homologação no domínio de produção nesta execução.
+
+## Missão 06 — implantação e homologação
+
+- Typecheck: aprovado.
+- Lint do Field Service: 0 erros e 1 warning não bloqueante em `partner-code-gate.tsx`.
+- Build: bloqueado por `EPERM` do Windows ao remover artefato existente em `.next`.
+- Verificação de ambiente produtivo: bloqueada; variáveis `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `ONEIT_APP_URL` e `ONEIT_DEPLOYMENT_MODE` não estão disponíveis neste ambiente local.
+- Push/deployment: não executados; não há credenciais/conectividade funcional com GitHub/Vercel/Supabase.
+- Smoke test produtivo e testes em iPhone Safari/Android Chrome: não executados.
+
+**Classificação atual: CORRIGIDO, MAS NÃO IMPLANTADO.**
