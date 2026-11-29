@@ -87,3 +87,10 @@ O técnico autoriza a geolocalização, visualiza a mensagem de localização re
 - Foram adicionados 3 testes de regressão, totalizando 10 testes aprovados no conjunto direcionado.
 
 Ainda não homologado em produção: a versão corrigida não foi publicada neste ambiente e não houve teste em Safari iOS/Chrome Android com token real.
+
+## Complemento — Missão 03
+
+- O fluxo agora apresenta o estado `Obtendo localização` antes do callback do navegador.
+- Cada evento solicita uma posição atual (`maximumAge: 0`), evitando reutilização automática de coordenadas antigas no check-in.
+- O estado de sucesso continua condicionado à resposta HTTP 2xx da transação de evento; falhas retornam ao estado de erro e permitem nova tentativa pelo botão da etapa.
+- A persistência transacional existente grava o horário oficial no servidor (`clock_timestamp()`), status e evento de auditoria; a constraint única por OS/acesso/evento evita duplicidade.

@@ -14,6 +14,8 @@ describe("remediação do acesso do parceiro", () => {
     expect(component).toContain('setLocationStatus("persisted")');
     expect(component).toContain("Localização capturada no dispositivo; registrando o evento");
     expect(component).toContain("Localização persistida");
+    expect(component).toContain('setLocationStatus("acquiring")');
+    expect(component).toContain("maximumAge: 0");
   });
 
   it("preserva o handoff de sessão para recarga segura da jornada", () => {
