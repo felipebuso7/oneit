@@ -17,6 +17,16 @@ function reply(status: number, code: string) {
   return Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+function mapRpcError(message: string): { status: number; code: string } {
+  if (message.includes("EXPIRED")) return { status: 410, code: "ACCESS_EXPIRED" };
+  if (message.includes("LOCKED")) return { status: 429, code: "ACCESS_LOCKED" };
+  if (message.includes("PARTNER_ACCESS_INVALID")) return { status: 401, code: "ACCESS_INVALID" };
+  if (message.includes("INVALID_STATE")) return { status: 409, code: "EVENT_INVALID_STATE" };
+  if (message.includes("LOCATION_INVALID")) return { status: 422, code: "LOCATION_INVALID" };
+  if (message.includes("REPORT_INVALID") || message.includes("EVIDENCE_INVALID") || message.includes("EVIDENCE_REQUIRED") || message.includes("SIGNATURE_INVALID") || message.includes("SIGNATURE_REQUIRED") || message.includes("SUBMISSION_REQUIRED")) return { status: 422, code: "EVENT_DATA_INVALID" };
+  return { status: 503, code: "EVENT_PERSISTENCE_UNAVAILABLE" };
+}
+
 export async function POST(request: Request) {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED");
   // Fotos são enviadas previamente ao storage privado; este comando aceita só metadados e assinatura.
@@ -56,9 +66,8 @@ export async function POST(request: Request) {
       return reply(409, "EVENT_INVALID_STATE");
     }
     if (message.includes("REPORT_INVALID") || message.includes("EVIDENCE_INVALID") || message.includes("EVIDENCE_REQUIRED") || message.includes("SIGNATURE_INVALID") || message.includes("SIGNATURE_REQUIRED") || message.includes("SUBMISSION_REQUIRED")) return reply(422, "EVENT_DATA_INVALID");
-    if (message.includes("EXPIRED")) return reply(410, "ACCESS_EXPIRED");
-    if (message.includes("LOCKED")) return reply(429, "ACCESS_LOCKED");
-    return reply(401, "ACCESS_INVALID");
+    const mapped = mapRpcError(message);
+    return reply(mapped.status, mapped.code);
   }
   return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }

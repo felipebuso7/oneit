@@ -34,7 +34,6 @@ export function SecurePartnerPage() {
     let handoff: { token?: string; code?: string } | null = null;
     try {
       handoff = JSON.parse(sessionStorage.getItem("oneit.partner.access.v1") ?? "null") as { token?: string; code?: string } | null;
-      sessionStorage.removeItem("oneit.partner.access.v1");
     } catch {
       // O estado comunica uma falha de leitura do handoff externo ao usuário.
       // eslint-disable-next-line react-hooks/set-state-in-effect
