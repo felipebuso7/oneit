@@ -94,3 +94,11 @@ Ainda não homologado em produção: a versão corrigida não foi publicada nest
 - Cada evento solicita uma posição atual (`maximumAge: 0`), evitando reutilização automática de coordenadas antigas no check-in.
 - O estado de sucesso continua condicionado à resposta HTTP 2xx da transação de evento; falhas retornam ao estado de erro e permitem nova tentativa pelo botão da etapa.
 - A persistência transacional existente grava o horário oficial no servidor (`clock_timestamp()`), status e evento de auditoria; a constraint única por OS/acesso/evento evita duplicidade.
+
+## Complemento — Missão 04
+
+- A inspeção do repositório não encontrou provedor de roteamento rodoviário configurado nem chamada de API de mapas para transformar coordenadas em percurso faturável.
+- O RTO diferencia `straight_line_distance_m` de `distance_one_way_km` e mantém `travel_calculation_status` pendente quando não há rota confirmada.
+- Foi criado `src/lib/field-service/distance-billing.ts`, que impede que distância em linha reta ou cálculo pendente resulte em quilometragem faturável. Ida/retorno só são calculados quando o método é `ROAD_ROUTING`.
+- Foram adicionados testes de rota confirmada, linha reta não faturável e provedor indisponível.
+- Dependência externa real: para cálculo rodoviário produtivo é necessária configuração de um provedor autorizado (URL, credencial, limites e política de retenção). Nenhuma integração fictícia foi ativada.
