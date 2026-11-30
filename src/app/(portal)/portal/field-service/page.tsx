@@ -45,10 +45,11 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
   if (contactResult.error) throw new Error("Não foi possível carregar os contatos das localidades.");
 
   const dispatchMappings = withMissingOperationalMappings(fieldTechnicianResult.data ?? [], technicianResult.data ?? []);
-  const dispatchTechnicians = resolveDispatchTechnicians(dispatchMappings, technicianResult.data ?? []).map((technician) => {
-    const mapping = (fieldTechnicianResult.data ?? []).find((item) => item.organization_id === technician.organization_id && item.operational_technician_id === technician.id);
-    return { ...technician, phone: mapping?.mobile || mapping?.phone || technician.mobile || technician.phone || null };
-  });
+  // The operational technician table is the sole source of truth for the
+  // WhatsApp recipient. Legacy field-service mappings may be used to decide
+  // eligibility, but must never override the phone from the currently
+  // assigned technician record.
+  const dispatchTechnicians = resolveDispatchTechnicians(dispatchMappings, technicianResult.data ?? []);
   const unlinkedTechnicians = countUnlinkedActiveTechnicians(fieldTechnicianResult.data ?? []);
   const linkedOperationalIds = new Set(dispatchMappings.filter((item) => item.active && item.operational_technician_id).map((item) => item.operational_technician_id));
   const unavailableTechnicians = (technicianResult.data ?? []).filter((technician) => technician.active && linkedOperationalIds.has(technician.id) && ["UNAVAILABLE", "OFFLINE", "VACATION"].includes(technician.status)).length;
