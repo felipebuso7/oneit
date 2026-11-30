@@ -26,7 +26,7 @@ export default async function CollaboratorsPage({ searchParams }: PageProps) {
   const canManage = (roles ?? []).some((role) => ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER"].includes(role.role));
   const canVerifyAlias = (roles ?? []).some((role) => ["SUPER_ADMIN", "ORG_ADMIN"].includes(role.role));
 
-  const [{ data: organizations }, { data: customers }, { data: collaborators }, { data: units }, { data: aliases }, { data: rawLocations }] = await Promise.all([
+  const [{ data: organizations }, { data: customers }, { data: collaborators }, { data: units }, { data: aliases }, { data: rawLocations }, { data: polos }] = await Promise.all([
     supabase.from("organizations").select("id,display_name").in("id", organizationIds).order("display_name"),
     supabase.from("customers").select("id,organization_id,name").in("organization_id", organizationIds).order("name"),
     supabase
@@ -46,6 +46,7 @@ export default async function CollaboratorsPage({ searchParams }: PageProps) {
       .eq("active", true)
       .order("email"),
     supabase.from("customer_locations").select("id,organization_id,name,city").in("organization_id", organizationIds).eq("active", true).order("name"),
+    supabase.from("field_service_polos").select("id,organization_id,company_id,name,city,operational_location_id").in("organization_id", organizationIds).eq("active", true).order("name"),
   ]);
 
   const locations = rawLocations ?? [];
@@ -74,7 +75,7 @@ export default async function CollaboratorsPage({ searchParams }: PageProps) {
         </p>
       ) : (
         <section className="grid gap-4 xl:grid-cols-3">
-          <NewRequesterForm customers={customers ?? []} departments={departments} locations={locations} collaborators={collaborators ?? []} />
+          <NewRequesterForm customers={customers ?? []} departments={departments} polos={polos ?? []} collaborators={collaborators ?? []} />
 
           <form action={createOrganizationUnit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="font-semibold text-slate-950">Novo departamento</h2>
