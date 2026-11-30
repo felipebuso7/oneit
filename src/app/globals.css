@@ -405,6 +405,10 @@ input:disabled, select:disabled, textarea:disabled { background: var(--oneit-sur
 [data-oneit-status="success"] { border-color: #6ee7b7; }
 [data-oneit-status="warning"] { border-color: #fbbf24; }
 [data-oneit-status="danger"] { border-color: #fca5a5; }
+table thead { background: var(--oneit-surface-muted); color: var(--oneit-muted); font-size: var(--oneit-text-xs); text-transform: uppercase; letter-spacing: .04em; }
+table tbody tr { border-color: var(--oneit-line); }
+table tbody tr:hover { background: var(--oneit-surface-muted); }
+label { line-height: 1.35; }
 
 [data-oneit-data-table] tbody tr { transition: background-color 120ms ease; }
 [data-oneit-data-table] tbody tr:hover { background: #f8fbfb; }
