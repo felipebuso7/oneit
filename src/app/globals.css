@@ -220,7 +220,11 @@ textarea {
   padding: 16px 20px;
   box-shadow: var(--oneit-shadow-sm);
   flex-wrap: wrap;
+  position: relative;
+  overflow: hidden;
 }
+.oneit-page-header::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--oneit-orange); }
+.oneit-page-header:focus-within { border-color: var(--oneit-brand-700); box-shadow: 0 0 0 3px var(--oneit-focus-ring); }
 
 .oneit-page-header__content { flex: 1 1 auto; }
 .oneit-page-header__actions { align-self: center; }
@@ -258,7 +262,7 @@ textarea {
 .oneit-page-header + * { min-width: 0; }
 .oneit-page-shell { width: 100%; padding-inline: var(--oneit-page-gutter); }
 .oneit-page-header { transition: box-shadow 180ms ease, border-color 180ms ease; }
-.oneit-page-header:hover { border-color: #c7d8de; box-shadow: 0 6px 20px rgb(15 23 42 / 0.07); }
+.oneit-page-header:hover { border-color: #c7d8de; box-shadow: var(--oneit-shadow-md); }
 .oneit-page-heading-row > a,
 .oneit-page-heading-row > button { min-height: 42px; white-space: nowrap; }
 .oneit-btn { transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease; }
