@@ -83,6 +83,7 @@ html[data-oneit-portal-sidebar="expanded"] { --oneit-portal-sidebar-width: 16rem
 .oneit-portal-sidebar > nav::-webkit-scrollbar { width: 0; height: 0; }
 .oneit-portal-sidebar a[aria-current="page"] { background: rgb(255 255 255 / .14); box-shadow: inset 3px 0 0 var(--oneit-orange); }
 .oneit-portal-sidebar a:focus-visible { outline: 3px solid rgb(255 255 255 / .75); outline-offset: 2px; }
+.oneit-portal-sidebar nav { overscroll-behavior: contain; scrollbar-gutter: stable; }
 .oneit-portal-sidebar-light > nav {
   scrollbar-width: none;
   -ms-overflow-style: none;
