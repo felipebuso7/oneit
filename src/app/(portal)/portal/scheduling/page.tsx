@@ -28,8 +28,11 @@ export default async function SchedulingPage({ searchParams }: PageProps) {
   ]);
   const technicians = resolveDispatchTechnicians(withMissingOperationalMappings(fieldTechnicianMappings ?? [], operationalTechnicians ?? []), operationalTechnicians ?? []);
   const technicianById = new Map((technicians ?? []).map((technician) => [technician.id, technician]));
+  const activeTicketIds = new Set((tickets ?? [])
+    .filter((ticket) => !["CANCELLED", "CLOSED"].includes(ticket.operational_status))
+    .map((ticket) => ticket.id));
   const scheduleByTicket = new Map((schedules ?? []).map((schedule) => [schedule.ticket_id, schedule]));
-  const agendaEntries = [...(schedules ?? []), ...(scheduledOrders ?? []).filter((order) => !scheduleByTicket.has(order.ticket_id)).map((order) => ({ ticket_id: order.ticket_id, technician_id: order.technician_id, planned_start: order.scheduled_at, planned_end: order.scheduled_at ? new Date(Date.parse(order.scheduled_at) + 60 * 60 * 1000).toISOString() : order.scheduled_at }))].filter((entry) => entry.planned_start && entry.planned_end);
+  const agendaEntries = [...(schedules ?? []).filter((schedule) => activeTicketIds.has(schedule.ticket_id)), ...(scheduledOrders ?? []).filter((order) => activeTicketIds.has(order.ticket_id) && !scheduleByTicket.has(order.ticket_id)).map((order) => ({ ticket_id: order.ticket_id, technician_id: order.technician_id, planned_start: order.scheduled_at, planned_end: order.scheduled_at ? new Date(Date.parse(order.scheduled_at) + 60 * 60 * 1000).toISOString() : order.scheduled_at }))].filter((entry) => entry.planned_start && entry.planned_end);
   const ticketById = new Map((tickets ?? []).map((ticket) => [ticket.id, ticket]));
   const technicianColors = ["border-sky-500 bg-sky-50", "border-violet-500 bg-violet-50", "border-emerald-500 bg-emerald-50", "border-rose-500 bg-rose-50", "border-amber-500 bg-amber-50", "border-cyan-500 bg-cyan-50"];
   const technicianColorById = new Map((technicians ?? []).map((technician, index) => [technician.id, technicianColors[index % technicianColors.length]]));
