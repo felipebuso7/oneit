@@ -29,6 +29,8 @@ export async function POST(request: Request) {
   const { data, error } = await supabase.rpc("create_service_order_partner_access", {
     target_service_order_id: parsed.data.serviceOrderId,
     target_supplier_id: parsed.data.supplierId ?? null,
+    // A validade é definida pelo ciclo de vida da OS no banco. O campo é
+    // aceito apenas por compatibilidade com clientes antigos.
     target_valid_for_minutes: parsed.data.validForMinutes,
   });
   const access = Array.isArray(data) ? data[0] : null;
