@@ -5,6 +5,7 @@ import { fieldStage, isInField } from "@/domain/dashboard/field-stage";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { isShareableAccessLink, whatsappRecipient } from "@/lib/field-service/dispatch-sharing";
+import { buildWhatsAppMessage, buildWhatsAppUrl } from "@/lib/field-service/whatsapp-message";
 
 type Ticket = { id: string; organization_id: string; customer_id: string; location_id: string; ticket_number: string; title: string; priority: number; operational_status: string; opened_at: string };
 type Order = { id: string; organization_id: string; ticket_id: string; order_number: string; status: string; technician_id: string | null; scheduled_at: string | null };
@@ -143,10 +144,9 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       const recipient = whatsappRecipient(phoneForWhatsApp);
       if (recipient) {
         const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-        const contact = dispatchedContact;
         const waze = dispatchedLocation ? `https://waze.com/ul?q=${encodeURIComponent(`${dispatchedLocation.street ?? ""} ${dispatchedLocation.street_number ?? ""}, ${dispatchedLocation.city}, ${dispatchedLocation.state_code ?? "SP"}`)}` : "";
-        const body = [`ONEIT · ORDEM DE SERVIÇO ${dispatchedTicket.ticket_number}`, "", `📍 ONDE IR`, address, ...(waze ? [`Rota Waze: ${waze}`] : []), "", `📅 AGENDAMENTO`, `${new Date(`${scheduledDate}T12:00:00`).toLocaleDateString("pt-BR")} · ${shiftWindow.label}`, "", `👤 QUEM PROCURAR`, `${contact?.name ?? "Contato da localidade"}${contact?.mobile || contact?.phone ? ` · ${contact.mobile || contact.phone}` : ""}`, "", `🔧 SERVIÇO A EXECUTAR`, dispatchedTicket.title, "", `🔗 ABRIR OS NO ONEIT`, accessUrl, ...(accessCode ? [`Código temporário: ${accessCode}`] : []), "Mensagem preparada pelo OneIT. Confirme o envio no WhatsApp."].join("\n");
-        const url = `https://wa.me/${recipient}?text=${encodeURIComponent(body)}`;
+        const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.service_order_id ?? dispatchedTicket.ticket_number, address: `${address}${waze ? ` · Rota: ${waze}` : ""}`, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
+        const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
         if (whatsappTab) whatsappTab.location.href = url;
         else void navigator.clipboard?.writeText(body);
@@ -196,9 +196,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       if (!response.ok || !payload.access?.token || !payload.access.code) { setMessage("Não foi possível gerar um novo acesso seguro para esta OS. Atualize a fila e tente novamente."); return; }
       const accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(payload.access.token)}&code=${encodeURIComponent(payload.access.code)}`;
       if (!isShareableAccessLink(accessUrl)) { setMessage("O link seguro retornado não é válido para reenvio."); return; }
-      const address = location ? `${location.name} · ${[location.street, location.street_number, location.complement, location.district, location.postal_code, location.city, location.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-      const body = [`ONEIT · ORDEM DE SERVIÇO ${order.order_number}`, "", "📍 ONDE IR", address, "", "📅 AGENDAMENTO", new Date(order.scheduled_at).toLocaleString("pt-BR"), "", "🔧 SERVIÇO A EXECUTAR", ticket.title, "", "🔗 ABRIR OS NO ONEIT", accessUrl, "Mensagem atualizada pelo OneIT. Confirme o envio no WhatsApp."].join("\n");
-      const url = `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
+      const body = buildWhatsAppMessage({ technicianName: technician.full_name, ticketNumber: ticket.ticket_number, orderNumber: order.order_number, address: location ? `${location.name} · ${[location.street, location.street_number, location.complement, location.district, location.postal_code, location.city, location.state_code].filter(Boolean).join(", ")}` : null, scheduledAt: order.scheduled_at, description: ticket.title, accessUrl });
+      const url = buildWhatsAppUrl(phone, body);
       setWhatsappUrl(url);
       const opened = window.open(url, "_blank", "noopener,noreferrer");
       if (!opened) await navigator.clipboard?.writeText(body).catch(() => undefined);
