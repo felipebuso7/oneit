@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { isShareableAccessLink, whatsappRecipient } from "@/lib/field-service/dispatch-sharing";
 import { buildWhatsAppMessage, buildWhatsAppUrl } from "@/lib/field-service/whatsapp-message";
+import { ScheduledOrderManagement } from "@/components/field-service/scheduled-order-management";
 
 type Ticket = { id: string; organization_id: string; customer_id: string; location_id: string; ticket_number: string; title: string; priority: number; operational_status: string; opened_at: string };
 type Order = { id: string; organization_id: string; ticket_id: string; order_number: string; status: string; technician_id: string | null; scheduled_at: string | null };
@@ -221,6 +222,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     {message ? <div role="status" aria-live="polite" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">{message}{whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noreferrer" className="mt-2 block font-semibold underline">Abrir o WhatsApp manualmente</a> : null}</div> : null}
     {lastDispatch ? <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-label="Despacho confirmado"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Visita agendada e comunicação preparada</p><h2 className="mt-1 font-semibold text-emerald-950">{lastDispatch.ticket.ticket_number} · {lastDispatch.technician.full_name}</h2><p className="mt-1 text-sm text-emerald-900">{lastDispatch.location?.city ?? "Local não informado"} · {new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}</p></div><button type="button" onClick={resendLastDispatch} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Reenviar pelo WhatsApp</button></div><p className="mt-2 text-xs text-emerald-800">O técnico deve abrir o link público recebido no WhatsApp. O OneIT não considera a mensagem enviada até a confirmação no WhatsApp.</p></section> : null}
     <div className="flex justify-end"><button type="button" onClick={() => router.refresh()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-900">Atualizar fila</button></div>
+    <ScheduledOrderManagement orders={active} tickets={tickets} technicians={technicians} />
     <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
       <section aria-label="Fila de despacho" className="min-w-0 rounded-xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
