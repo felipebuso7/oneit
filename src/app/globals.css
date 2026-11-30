@@ -378,6 +378,15 @@ textarea {
 .oneit-btn--danger { background: var(--oneit-danger); color: #fff; }
 .oneit-btn--danger:hover { background: #991b1b; box-shadow: 0 3px 8px rgb(185 28 28 / 0.2); }
 
+/* Shared data-entry baseline: keeps legacy screens aligned with the design system. */
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea { border-color: var(--oneit-line); border-radius: var(--oneit-radius-md); color: var(--oneit-ink); }
+input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible { border-color: var(--oneit-brand-700); box-shadow: 0 0 0 3px var(--oneit-focus-ring); outline: none; }
+input:disabled, select:disabled, textarea:disabled { background: var(--oneit-surface-muted); color: var(--oneit-muted); cursor: not-allowed; }
+
 /* Mobile touch/readability baseline: prevent browser zoom on form controls and
    keep primary actions comfortable for one-handed field use. */
 @media (max-width: 640px) {
