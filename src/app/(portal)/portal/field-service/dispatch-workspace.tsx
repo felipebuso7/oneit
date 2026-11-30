@@ -202,6 +202,9 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       const opened = window.open(url, "_blank", "noopener,noreferrer");
       if (!opened) await navigator.clipboard?.writeText(body).catch(() => undefined);
       setMessage(`Reenvio preparado para ${technician.full_name} com os dados atuais da OS.`);
+      // A comunicação não muda o estado operacional, mas invalida a leitura
+      // local para que uma reatribuição/reagendamento concorrente apareça na fila.
+      router.refresh();
     } catch { setMessage("Não foi possível conectar ao servidor para gerar o reenvio."); }
     finally { setResendingOrderId(null); }
   }

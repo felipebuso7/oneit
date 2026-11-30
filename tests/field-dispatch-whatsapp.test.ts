@@ -42,5 +42,12 @@ describe("despacho com comunicação ao técnico", () => {
     expect(productionWorkspace).toContain("Reenviar pelo WhatsApp");
     expect(productionWorkspace).toContain("order.order_number");
     expect(productionWorkspace).toContain("order.scheduled_at");
+    expect(productionWorkspace).toContain("router.refresh()");
+  });
+
+  it("preserva revogação do link anterior ao reatribuir", () => {
+    const migration = readFileSync(resolve(root, "supabase/migrations/20261024140000_field_redispatch.sql"), "utf8");
+    expect(migration).toContain("update public.service_order_partner_accesses set revoked_at");
+    expect(migration).toContain("FIELD_REDISPATCHED");
   });
 });
