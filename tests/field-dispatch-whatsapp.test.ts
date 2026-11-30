@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 const root = process.cwd();
 const dispatchSource = readFileSync(resolve(root, "src/app/demo/field-service/dispatch/page.tsx"), "utf8");
 const confirmationSource = readFileSync(resolve(root, "src/app/demo/field-service/dispatch/confirmed/page.tsx"), "utf8");
+const productionWorkspace = readFileSync(resolve(root, "src/app/(portal)/portal/field-service/dispatch-workspace.tsx"), "utf8");
 
 describe("despacho com comunicação ao técnico", () => {
   it("preserva o chamado ativo e a confirmação do despacho para o acesso mobile", () => {
@@ -33,5 +34,13 @@ describe("despacho com comunicação ao técnico", () => {
     expect(confirmationSource).toContain("setTechnician");
     expect(confirmationSource).toContain("Informe um celular válido com DDD");
     expect(confirmationSource).toContain("encodeURIComponent(message)");
+  });
+
+  it("disponibiliza reenvio para OS já agendada na fila produtiva", () => {
+    expect(productionWorkspace).toContain("async function resendOrder(order: Order)");
+    expect(productionWorkspace).toContain('"/api/field-service/partner/access"');
+    expect(productionWorkspace).toContain("Reenviar pelo WhatsApp");
+    expect(productionWorkspace).toContain("order.order_number");
+    expect(productionWorkspace).toContain("order.scheduled_at");
   });
 });

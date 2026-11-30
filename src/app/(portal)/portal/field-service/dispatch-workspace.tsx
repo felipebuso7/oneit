@@ -49,6 +49,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const [whatsappPhone, setWhatsappPhone] = useState("");
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
   const [lastDispatch, setLastDispatch] = useState<DispatchSummary | null>(null);
+  const [resendingOrderId, setResendingOrderId] = useState<string | null>(null);
   const ordersByTicket = useMemo(() => new Map(orders.map((order) => [order.ticket_id, order])), [orders]);
   const locationsById = useMemo(() => new Map(locations.map((location) => [location.id, location])), [locations]);
   const contactsByLocationId = useMemo(() => new Map(locationContacts.map((contact) => [contact.location_id, contact])), [locationContacts]);
@@ -181,6 +182,31 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     setMessage("Reenvio preparado com os dados atuais do técnico e do agendamento.");
   }
 
+  async function resendOrder(order: Order) {
+    const technician = techniciansById.get(order.technician_id ?? "");
+    const ticket = tickets.find((item) => item.id === order.ticket_id);
+    const location = ticket ? locationsById.get(ticket.location_id) : undefined;
+    if (!technician || !ticket || !order.scheduled_at) { setMessage("Não é possível reenviar: técnico, chamado ou agendamento atual não encontrado."); return; }
+    const phone = whatsappRecipient(technician.mobile || technician.phone || "");
+    if (!phone) { setMessage("O técnico atual não possui um telefone válido cadastrado para WhatsApp."); return; }
+    setResendingOrderId(order.id); setMessage("");
+    try {
+      const response = await fetch("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: order.id, validForMinutes: 480 }) });
+      const payload = await response.json().catch(() => ({})) as { access?: { token?: string; code?: string }; code?: string };
+      if (!response.ok || !payload.access?.token || !payload.access.code) { setMessage("Não foi possível gerar um novo acesso seguro para esta OS. Atualize a fila e tente novamente."); return; }
+      const accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(payload.access.token)}&code=${encodeURIComponent(payload.access.code)}`;
+      if (!isShareableAccessLink(accessUrl)) { setMessage("O link seguro retornado não é válido para reenvio."); return; }
+      const address = location ? `${location.name} · ${[location.street, location.street_number, location.complement, location.district, location.postal_code, location.city, location.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
+      const body = [`ONEIT · ORDEM DE SERVIÇO ${order.order_number}`, "", "📍 ONDE IR", address, "", "📅 AGENDAMENTO", new Date(order.scheduled_at).toLocaleString("pt-BR"), "", "🔧 SERVIÇO A EXECUTAR", ticket.title, "", "🔗 ABRIR OS NO ONEIT", accessUrl, "Mensagem atualizada pelo OneIT. Confirme o envio no WhatsApp."].join("\n");
+      const url = `https://wa.me/${phone}?text=${encodeURIComponent(body)}`;
+      setWhatsappUrl(url);
+      const opened = window.open(url, "_blank", "noopener,noreferrer");
+      if (!opened) await navigator.clipboard?.writeText(body).catch(() => undefined);
+      setMessage(`Reenvio preparado para ${technician.full_name} com os dados atuais da OS.`);
+    } catch { setMessage("Não foi possível conectar ao servidor para gerar o reenvio."); }
+    finally { setResendingOrderId(null); }
+  }
+
   return <div className="mt-6 space-y-5">
     {unlinkedTechnicians > 0 ? <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span><strong>{unlinkedTechnicians} vínculo(s) legado(s) precisam ser regularizados.</strong> O despacho pode usar o técnico operacional ativo, mas revise o cadastro para completar a fonte administrativa.</span><Link href="/portal/technicians" className="font-semibold underline">Revisar cadastros</Link></div> : null}
     {waiting.length > 0 && !technicians.length && unavailableTechnicians > 0 ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950"><span><strong>Nenhum técnico está disponível para despacho.</strong> Existem {unavailableTechnicians} técnico(s) vinculado(s), mas com status indisponível. Habilite o despacho no cadastro antes de agendar.</span><Link href="/portal/technicians" className="font-semibold underline">Abrir técnicos</Link></div> : null}
@@ -218,7 +244,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         </form>}
       </aside>
     </div>
-    <section className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Visitas agendadas e em campo</h2><Link href="/portal/routes" className="text-sm font-semibold text-sky-900 hover:underline">Ver rotas</Link></div>{active.length ? <ul className="mt-3 divide-y divide-slate-100">{active.slice(0, 30).map((order) => { const ticket = tickets.find((item) => item.id === order.ticket_id); return <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm"><span><strong>{order.order_number}</strong> · {ticket?.title ?? "Chamado associado"}<span className="ml-2 text-slate-500">{techniciansById.get(order.technician_id ?? "")?.full_name ?? "Técnico não identificado"}</span></span><span className="text-slate-600">{statusLabel[order.status] ?? order.status}</span></li>; })}</ul> : <p className="mt-3 text-sm text-slate-600">Nenhuma visita agendada ou em campo agora.</p>}</section>
+    <section className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Visitas agendadas e em campo</h2><Link href="/portal/routes" className="text-sm font-semibold text-sky-900 hover:underline">Ver rotas</Link></div>{active.length ? <ul className="mt-3 divide-y divide-slate-100">{active.slice(0, 30).map((order) => { const ticket = tickets.find((item) => item.id === order.ticket_id); const technician = techniciansById.get(order.technician_id ?? ""); return <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"><span><strong>{order.order_number}</strong> · {ticket?.title ?? "Chamado associado"}<span className="ml-2 text-slate-500">{technician?.full_name ?? "Técnico não identificado"}</span></span><span className="flex items-center gap-2 text-slate-600"><span>{statusLabel[order.status] ?? order.status}</span><button type="button" onClick={() => void resendOrder(order)} disabled={resendingOrderId === order.id} className="rounded-lg border border-emerald-300 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">{resendingOrderId === order.id ? "Preparando…" : "Reenviar pelo WhatsApp"}</button></span></li>; })}</ul> : <p className="mt-3 text-sm text-slate-600">Nenhuma visita agendada ou em campo agora.</p>}</section>
   </div>;
 }
 
