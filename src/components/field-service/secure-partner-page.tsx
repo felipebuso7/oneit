@@ -41,7 +41,7 @@ export function SecurePartnerPage() {
       return;
     }
     if (!handoff?.token || !handoff.code) {
-      setNotice("Abra o link completo enviado pelo gestor e informe o código temporário na etapa anterior.");
+      setNotice("Abra o link completo enviado pelo gestor. Nenhum código adicional é necessário.");
       return;
     }
     void fetch("/api/field-service/partner/context", {
