@@ -21,7 +21,10 @@ export default async function ServiceOrdersPage({ searchParams }: PageProps) {
   // active.  Historical orders may remain persisted after cancellation, but
   // they must not re-enter the dispatch queue or appear as scheduled work.
   const activeTicketIds = new Set((tickets ?? [])
-    .filter((ticket) => !["CANCELLED", "CLOSED"].includes(ticket.operational_status))
+    // Only tickets that can still participate in dispatch are eligible here.
+    // Completed/validated tickets are historical even when their old OS row
+    // still carries DISPATCHED in legacy data.
+    .filter((ticket) => ["TRIAGE", "AWAITING_SCHEDULING", "SCHEDULED", "ASSIGNED", "RESCHEDULED"].includes(ticket.operational_status))
     .filter((ticket) => ticket.administrative_status !== "CLOSED")
     .map((ticket) => ticket.id));
   const visibleOrders = (orders ?? []).filter((order) =>
