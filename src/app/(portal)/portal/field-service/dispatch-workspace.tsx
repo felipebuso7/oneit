@@ -97,7 +97,11 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     setMessage("");
     // Reserve the new tab while the click gesture is still active. Mobile
     // browsers block window.open when it happens only after awaited requests.
-    const whatsappTab = window.open("about:blank", "_blank", "noopener,noreferrer");
+    // Reserve the tab while the click still has user activation. Do not pass
+    // `noopener` here: browsers may return a null WindowProxy for a reserved
+    // popup with that feature, leaving the about:blank tab impossible to
+    // navigate after the awaited persistence calls complete.
+    const whatsappTab = window.open("about:blank", "_blank");
     try {
       const response = await fetch("/api/field-service/dispatch", {
         method: "POST", headers: { "Content-Type": "application/json" },
