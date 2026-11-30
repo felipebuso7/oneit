@@ -17,6 +17,8 @@ describe("deslocamento do técnico parceiro", () => {
     expect(component).toContain("Jornada do atendimento");
     expect(component).toContain('"Deslocamento"');
     expect(component).toContain('"Chegada e início"');
+    expect(component).toContain("Pendências para salvar");
+    expect(component).toContain("Relatório com pelo menos 10 caracteres");
     expect(component).toContain('"3 fotos"');
     expect(component).toContain('evidence.length < 3');
     expect(component).toContain('/oneit-logo-field.png');
