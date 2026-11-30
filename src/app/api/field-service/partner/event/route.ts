@@ -17,6 +17,10 @@ function reply(status: number, code: string) {
   return Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+function correlationId(request: Request) {
+  return request.headers.get("x-request-id")?.slice(0, 80) || crypto.randomUUID();
+}
+
 function mapRpcError(message: string): { status: number; code: string } {
   if (message.includes("EXPIRED")) return { status: 410, code: "ACCESS_EXPIRED" };
   if (message.includes("LOCKED")) return { status: 429, code: "ACCESS_LOCKED" };
@@ -28,6 +32,7 @@ function mapRpcError(message: string): { status: number; code: string } {
 }
 
 export async function POST(request: Request) {
+  const requestId = correlationId(request);
   if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED");
   // Fotos são enviadas previamente ao storage privado; este comando aceita só metadados e assinatura.
   const raw = await readLimitedBody(request, 256 * 1024);
@@ -54,6 +59,15 @@ export async function POST(request: Request) {
     });
   if (error) {
     const message = error.message ?? "";
+    // Keep the browser response intentionally generic, but retain the exact
+    // database/RPC signal in server logs so persistence failures are actionable.
+    console.error("field_service_partner_event_failed", {
+      requestId,
+      event: parsed.data.event,
+      rpcCode: error.code ?? null,
+      rpcHint: error.hint ?? null,
+      rpcDetails: error.details ?? null,
+    });
     if (message.includes("INVALID_STATE")) {
       // Se a resposta foi perdida depois do commit, uma nova tentativa não
       // deve obrigar o técnico a repetir a etapa. Só tratamos como sucesso
@@ -66,7 +80,7 @@ export async function POST(request: Request) {
       return reply(409, "EVENT_INVALID_STATE");
     }
     if (message.includes("REPORT_INVALID") || message.includes("EVIDENCE_INVALID") || message.includes("EVIDENCE_REQUIRED") || message.includes("SIGNATURE_INVALID") || message.includes("SIGNATURE_REQUIRED") || message.includes("SUBMISSION_REQUIRED")) return reply(422, "EVENT_DATA_INVALID");
-    const mapped = mapRpcError(message);
+    const mapped = mapRpcError(`${message} ${error.code ?? ""}`);
     return reply(mapped.status, mapped.code);
   }
   return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
