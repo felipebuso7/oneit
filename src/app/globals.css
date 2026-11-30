@@ -409,6 +409,10 @@ table thead { background: var(--oneit-surface-muted); color: var(--oneit-muted);
 table tbody tr { border-color: var(--oneit-line); }
 table tbody tr:hover { background: var(--oneit-surface-muted); }
 label { line-height: 1.35; }
+details { position: relative; }
+details > summary { min-height: 36px; }
+details > summary:focus-visible { outline: 3px solid var(--oneit-focus-ring); outline-offset: 2px; border-radius: var(--oneit-radius-sm); }
+details[open] > summary { color: var(--oneit-brand-700); }
 
 [data-oneit-data-table] tbody tr { transition: background-color 120ms ease; }
 [data-oneit-data-table] tbody tr:hover { background: #f8fbfb; }
