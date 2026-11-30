@@ -26,7 +26,7 @@ export default async function CollaboratorsPage({ searchParams }: PageProps) {
   const canManage = (roles ?? []).some((role) => ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER"].includes(role.role));
   const canVerifyAlias = (roles ?? []).some((role) => ["SUPER_ADMIN", "ORG_ADMIN"].includes(role.role));
 
-  const [{ data: organizations }, { data: customers }, { data: collaborators }, { data: units }, { data: aliases }, { data: rawLocations }, { data: polos }] = await Promise.all([
+  const [{ data: organizations }, { data: customers }, { data: collaborators }, { data: units }, { data: aliases }, { data: rawLocations }, { data: polos }, { data: fieldCompanies }] = await Promise.all([
     supabase.from("organizations").select("id,display_name").in("id", organizationIds).order("display_name"),
     supabase.from("customers").select("id,organization_id,name").in("organization_id", organizationIds).order("name"),
     supabase
@@ -47,9 +47,16 @@ export default async function CollaboratorsPage({ searchParams }: PageProps) {
       .order("email"),
     supabase.from("customer_locations").select("id,organization_id,name,city").in("organization_id", organizationIds).eq("active", true).order("name"),
     supabase.from("field_service_polos").select("id,organization_id,company_id,name,city,operational_location_id").in("organization_id", organizationIds).eq("active", true).order("name"),
+    supabase.from("field_service_companies").select("id,organization_id,legal_name,trade_name").in("organization_id", organizationIds).eq("active", true),
   ]);
 
   const locations = rawLocations ?? [];
+  const normalizeName = (value: string) => value.trim().toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const polosForForm = (polos ?? []).map((polo) => {
+    const company = (fieldCompanies ?? []).find((item) => item.id === polo.company_id);
+    const customer = (customers ?? []).find((item) => item.organization_id === polo.organization_id && company && [company.legal_name, company.trade_name].filter(Boolean).some((name) => normalizeName(name) === normalizeName(item.name)));
+    return { ...polo, customer_id: customer?.id ?? null };
+  });
   const departments = (units ?? []).filter((unit) => unit.unit_type === "DEPARTMENT");
   const filteredCollaborators = (collaborators ?? []).filter((item) => {
     const q = params.q?.trim().toLowerCase();
@@ -75,7 +82,7 @@ export default async function CollaboratorsPage({ searchParams }: PageProps) {
         </p>
       ) : (
         <section className="grid gap-4 xl:grid-cols-3">
-          <NewRequesterForm customers={customers ?? []} departments={departments} polos={polos ?? []} collaborators={collaborators ?? []} />
+          <NewRequesterForm customers={customers ?? []} departments={departments} polos={polosForForm} collaborators={collaborators ?? []} />
 
           <form action={createOrganizationUnit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="font-semibold text-slate-950">Novo departamento</h2>

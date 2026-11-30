@@ -1,10 +1,10 @@
 "use client";
 import { useMemo, useState, type ChangeEvent } from "react";
 import { createCollaborator } from "./actions";
-type Item = { id: string; name?: string; full_name?: string; organization_id?: string; customer_id?: string; company_id?: string; operational_location_id?: string | null; city?: string; active?: boolean };
+type Item = { id: string; name?: string; full_name?: string; organization_id?: string; customer_id?: string | null; company_id?: string; operational_location_id?: string | null; city?: string; active?: boolean };
 export function NewRequesterForm({ customers, departments, polos, collaborators }: { customers: Item[]; departments: Item[]; polos: Item[]; collaborators: Item[] }) {
   const [customerId, setCustomerId] = useState(""); const [departmentId, setDepartmentId] = useState(""); const [locationId, setLocationId] = useState(""); const [phone, setPhone] = useState("");
-  const filteredPolos = useMemo(() => polos.filter((polo) => polo.company_id === customerId), [polos, customerId]);
+  const filteredPolos = useMemo(() => polos.filter((polo) => polo.customer_id === customerId), [polos, customerId]);
   const filteredDepartments = useMemo(() => departments.filter((department) => department.customer_id === customerId && department.active !== false), [departments, customerId]);
   const mask = (value: string) => { const digits = value.replace(/\D/g, "").slice(0, 11); return digits.length <= 10 ? digits.replace(/(\d{2})(\d{4})(\d{0,4})/, "($1) $2-$3") : digits.replace(/(\d{2})(\d{5})(\d{0,4})/, "($1) $2-$3"); };
   const handleCustomerChange = (event: ChangeEvent<HTMLSelectElement>) => { setCustomerId(event.target.value); setDepartmentId(""); setLocationId(""); };
