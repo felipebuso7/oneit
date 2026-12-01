@@ -13,7 +13,7 @@ type ApiAccess = { token: string; code: string };
 type ExecutionStep = "ASSIGNED" | "ACCEPTED" | "TRAVELING" | "CHECKED_IN" | "SUBMITTED" | "DONE";
 type StepTimes = { travel?: string; arrival?: string; checkout?: string };
 
-type GpsLocation = { latitude: number; longitude: number; accuracy: number };
+type GpsLocation = { latitude: number; longitude: number; accuracy: number; capturedAt: string };
 
 // O técnico informa somente o que foi utilizado. Preços pertencem à etapa de
 // conferência/precificação do gestor e nunca devem poluir o atendimento em campo.
@@ -175,7 +175,7 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
     if (!navigator.geolocation) { setLocationStatus("unavailable"); setNotice("Este navegador não disponibiliza localização. Você poderá continuar pela exceção operacional, que ficará pendente de validação."); return null; }
     setLocationStatus("acquiring");
     return new Promise((resolve) => navigator.geolocation.getCurrentPosition(({ coords }) => {
-      const captured = { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy };
+      const captured = { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, capturedAt: new Date().toISOString() };
       if (!Number.isFinite(captured.latitude) || !Number.isFinite(captured.longitude) || captured.accuracy < 0) { setLocationStatus("unavailable"); setNotice("A localização recebida é inválida. Tente novamente."); resolve(null); return; }
       setLocationStatus("captured"); resolve(captured);
     }, (error) => {
