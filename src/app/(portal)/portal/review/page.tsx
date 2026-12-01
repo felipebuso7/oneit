@@ -1134,9 +1134,10 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                       <div>
                         <dt className="text-slate-600">Distância</dt>
                         <dd className="font-semibold">
-                          {metric?.status === "CALCULATED" &&
-                          metric.road_distance_m != null
-                            ? `${(metric.road_distance_m / 1000).toFixed(2).replace(".", ",")} km ida · ${(metric.road_distance_m / 500).toFixed(2).replace(".", ",")} km total`
+                          {travelReview?.one_way_km != null && travelReview.total_km != null
+                            ? `${Number(travelReview.one_way_km).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} km ida · ${Number(travelReview.total_km).toLocaleString("pt-BR", { maximumFractionDigits: 3 })} km total`
+                            : metric?.status === "CALCULATED" && metric.road_distance_m != null
+                              ? `${(metric.road_distance_m / 1000).toFixed(2).replace(".", ",")} km ida · ${(metric.road_distance_m / 500).toFixed(2).replace(".", ",")} km total`
                             : "Pendente"}
                         </dd>
                       </div>
