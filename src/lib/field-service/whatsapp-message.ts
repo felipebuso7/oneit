@@ -2,6 +2,7 @@ export type WhatsAppMessageInput = {
   technicianName: string;
   ticketNumber: string;
   orderNumber: string;
+  partnerOrderNumber?: string | null;
   customer?: string | null;
   unit?: string | null;
   requesterName?: string | null;
@@ -19,6 +20,7 @@ export function buildWhatsAppMessage(input: WhatsAppMessageInput): string {
     `Técnico: ${input.technicianName}`,
     `Chamado: ${input.ticketNumber}`,
     `OS: ${input.orderNumber}`,
+    ...(input.partnerOrderNumber ? [`OS do técnico parceiro: ${input.partnerOrderNumber}`] : []),
     ...(input.customer ? [`Cliente: ${input.customer}`] : []),
     ...(input.unit ? [`Unidade: ${input.unit}`] : []),
     ...(input.requesterName || input.requesterPhone ? ["", "SOLICITANTE", `Nome: ${input.requesterName || "Não informado"}`, `Contato: ${input.requesterPhone || "Não informado"}`] : []),

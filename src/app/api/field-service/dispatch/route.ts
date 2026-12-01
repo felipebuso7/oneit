@@ -11,6 +11,8 @@ const schema = z.object({
   plannedEndAt: z.string().datetime({ offset: true }),
   localContactName: z.string().trim().max(160).optional(),
   localContactPhone: z.string().trim().max(40).optional(),
+  partnerWhatsapp: z.string().trim().max(40).nullable().optional(),
+  partnerOrderNumber: z.string().max(120).nullable().optional(),
 });
 
 const reply = (status: number, code: string) => Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
@@ -66,6 +68,8 @@ export async function POST(request: Request) {
     target_planned_end_at: value.plannedEndAt,
     target_local_contact_name: value.localContactName ?? null,
     target_local_contact_phone: value.localContactPhone ?? null,
+    target_partner_whatsapp: value.partnerWhatsapp ?? null,
+    target_partner_order_number: value.partnerOrderNumber ?? null,
   });
   const dispatch = Array.isArray(data) ? data[0] : null;
   if (error || !dispatch) {
@@ -74,6 +78,7 @@ export async function POST(request: Request) {
     if (message.includes("ORDER_ALREADY_EXISTS") || message.includes("INVALID_TICKET_STATE")) return reply(409, "DISPATCH_STATE_CONFLICT");
     if (message.includes("NOT_AUTHORIZED")) return reply(403, "DISPATCH_NOT_AUTHORIZED");
     if (message.includes("INVALID_TECHNICIAN") || message.includes("INVALID_LOCATION") || message.includes("INVALID_WINDOW")) return reply(422, "DISPATCH_REFERENCE_INVALID");
+    if (message.includes("PARTNER_WHATSAPP_REQUIRED")) return reply(422, "PARTNER_WHATSAPP_REQUIRED");
     return reply(503, "DISPATCH_UNAVAILABLE");
   }
   return Response.json({ dispatch }, { status: 201, headers: { "Cache-Control": "no-store" } });

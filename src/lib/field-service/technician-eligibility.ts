@@ -7,12 +7,14 @@ export type OperationalTechnician = {
   status: string;
   base_city: string | null;
   active: boolean;
+  is_partner?: boolean;
 };
 
 export type FieldServiceTechnicianMapping = {
   organization_id: string;
   operational_technician_id: string | null;
   active: boolean;
+  technician_type?: "internal" | "partner" | string | null;
 };
 
 /**
@@ -31,7 +33,7 @@ export function withMissingOperationalMappings(
   );
   const recovered = operational
     .filter((technician) => technician.active && !knownKeys.has(`${technician.organization_id}:${technician.id}`))
-    .map((technician) => ({ organization_id: technician.organization_id, operational_technician_id: technician.id, active: true }));
+    .map((technician) => ({ organization_id: technician.organization_id, operational_technician_id: technician.id, active: true, technician_type: "internal" }));
   return [...mappings, ...recovered];
 }
 
@@ -54,6 +56,10 @@ export function resolveDispatchTechnicians(
       .map((mapping) => `${mapping.organization_id}:${mapping.operational_technician_id}`),
   );
 
+  const partnerById = new Map(
+    mappings.filter((mapping) => mapping.active && mapping.operational_technician_id)
+      .map((mapping) => [`${mapping.organization_id}:${mapping.operational_technician_id}`, mapping.technician_type === "partner"]),
+  );
   return operational.filter(
     (technician) =>
       technician.active &&
@@ -61,7 +67,7 @@ export function resolveDispatchTechnicians(
       technician.status !== "UNAVAILABLE" &&
       technician.status !== "VACATION" &&
       linkedByOrganization.has(`${technician.organization_id}:${technician.id}`),
-  );
+  ).map((technician) => ({ ...technician, is_partner: partnerById.get(`${technician.organization_id}:${technician.id}`) === true }));
 }
 
 export function countUnlinkedActiveTechnicians(

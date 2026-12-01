@@ -22,7 +22,7 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
   const [initialTicketResult, initialOrderResult, initialTechnicianResult, fieldTechnicianResult, locationResult, reviewResult] = await Promise.all([
     supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,title,priority,operational_status,administrative_status,opened_at,requester_contact_name,requester_contact_phone")
       .in("organization_id", organizationIds).order("opened_at", { ascending: false }).limit(300),
-    supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id,scheduled_at")
+    supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id,scheduled_at,partner_whatsapp,partner_order_number")
       // Schedule is the canonical operational ordering and is present in all
       // deployed service-order schemas; avoid relying on a legacy creation
       // timestamp that may be absent in older production replicas.
@@ -31,7 +31,7 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
       .in("organization_id", organizationIds).eq("active", true).order("full_name").limit(300),
     // Carrega vínculos inativos também: a resolução deve respeitar uma
     // inativação explícita e recuperar apenas técnicos legados sem vínculo.
-    supabase.from("field_service_technicians").select("organization_id,operational_technician_id,phone,mobile,active")
+    supabase.from("field_service_technicians").select("organization_id,operational_technician_id,phone,mobile,active,technician_type")
       .in("organization_id", organizationIds).limit(300),
     supabase.from("customer_locations").select("id,organization_id,customer_id,name,street,street_number,complement,district,postal_code,city,state_code,active")
       .in("organization_id", organizationIds).order("name").limit(500),
@@ -49,7 +49,7 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
   // retrying the minimal order projection; the user can still assign/dispatch
   // orders and the missing schedule is represented as null.
   const orderResult = initialOrderResult.error
-    ? await supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id").in("organization_id", organizationIds).neq("status", "CANCELLED").limit(300).then((result) => ({ ...result, data: (result.data ?? []).map((order) => ({ ...order, scheduled_at: null })) }))
+    ? await supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id,partner_whatsapp,partner_order_number").in("organization_id", organizationIds).neq("status", "CANCELLED").limit(300).then((result) => ({ ...result, data: (result.data ?? []).map((order) => ({ ...order, scheduled_at: null })) }))
     : initialOrderResult;
   if (reviewResult.error) {
     // The review queue is auxiliary to dispatch. A stale PostgREST view/cache

@@ -9,8 +9,8 @@ import { buildWhatsAppMessage, buildWhatsAppUrl } from "@/lib/field-service/what
 import { ScheduledOrderManagement } from "@/components/field-service/scheduled-order-management";
 
 type Ticket = { id: string; organization_id: string; customer_id: string; location_id: string; ticket_number: string; title: string; priority: number; operational_status: string; opened_at: string; requester_contact_name?: string | null; requester_contact_phone?: string | null };
-type Order = { id: string; organization_id: string; ticket_id: string; order_number: string; status: string; technician_id: string | null; scheduled_at: string | null };
-type Technician = { id: string; organization_id: string; full_name: string; phone?: string | null; mobile?: string | null; status: string; base_city: string | null; active: boolean };
+type Order = { id: string; organization_id: string; ticket_id: string; order_number: string; status: string; technician_id: string | null; scheduled_at: string | null; partner_whatsapp?: string | null; partner_order_number?: string | null };
+type Technician = { id: string; organization_id: string; full_name: string; phone?: string | null; mobile?: string | null; status: string; base_city: string | null; active: boolean; is_partner?: boolean };
 type Location = { id: string; organization_id: string; customer_id: string; name: string; street: string | null; street_number: string | null; complement?: string | null; district?: string | null; postal_code?: string | null; city: string; state_code: string | null; active: boolean };
 type LocationContact = { id: string; location_id: string; name: string; phone: string | null; mobile: string | null; active: boolean };
 
@@ -30,6 +30,7 @@ const dispatchErrors: Record<string, string> = {
   DISPATCH_STATE_CONFLICT: "O chamado mudou ou já possui OS. Atualize a fila.",
   DISPATCH_NOT_AUTHORIZED: "Seu perfil não pode despachar este chamado.",
   DISPATCH_REFERENCE_INVALID: "Confira técnico, polo e horários selecionados.",
+  PARTNER_WHATSAPP_REQUIRED: "Informe o WhatsApp do técnico parceiro para encaminhar este atendimento.",
 };
 
 export function DispatchWorkspace({ tickets, orders, technicians, locations, locationContacts, pendingReviews, unlinkedTechnicians, unavailableTechnicians, initialTicketId }: Props) {
@@ -40,6 +41,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const [locationId, setLocationId] = useState("");
   const [scheduledDate, setScheduledDate] = useState("");
   const [shift, setShift] = useState("");
+  const [partnerWhatsapp, setPartnerWhatsapp] = useState("");
+  const [partnerOrderNumber, setPartnerOrderNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
@@ -74,6 +77,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     setLocationId(ticket.location_id);
     setScheduledDate("");
     setShift("");
+    setPartnerWhatsapp("");
+    setPartnerOrderNumber("");
     setMessage("");
     setWhatsappUrl(null);
   }
@@ -85,6 +90,10 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     if (!locationId) { setMessage("O chamado não possui um polo/localidade válido. Corrija o local antes de agendar."); return; }
     if (!scheduledDate) { setMessage("Informe a data agendada."); return; }
     if (!shift || !shiftWindows[shift]) { setMessage("Informe o período do atendimento."); return; }
+    const normalizedPartnerWhatsapp = partnerWhatsapp.replace(/[^\d+]/g, "");
+    if (selectedTechnician.is_partner && !/^\+?[1-9]\d{7,14}$/.test(normalizedPartnerWhatsapp)) {
+      setMessage("Informe um WhatsApp válido para o técnico parceiro (DDD e número)."); return;
+    }
     const shiftWindow = shiftWindows[shift];
     const plannedStartAt = new Date(`${scheduledDate}T${String(shiftWindow.start).padStart(2, "0")}:00`);
     const plannedEndAt = new Date(`${scheduledDate}T${String(shiftWindow.end).padStart(2, "0")}:00`);
@@ -105,6 +114,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           plannedEndAt: plannedEndAt.toISOString(),
           localContactName: contactsByLocationId.get(locationId)?.name,
           localContactPhone: contactsByLocationId.get(locationId)?.mobile || contactsByLocationId.get(locationId)?.phone,
+          partnerWhatsapp: selectedTechnician.is_partner ? normalizedPartnerWhatsapp : null,
+          partnerOrderNumber: selectedTechnician.is_partner ? partnerOrderNumber : null,
         }),
       });
       if (!response.ok) {
@@ -112,7 +123,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         setMessage(dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}). Atualize a fila e tente novamente.`);
         return;
       }
-      const result = await response.json() as { dispatch?: { service_order_id?: string } };
+      const result = await response.json() as { dispatch?: { service_order_id?: string; order_number?: string } };
       const dispatchedTicket = selected;
       const dispatchedTechnician = selectedTechnician;
       const dispatchedLocation = locationsById.get(locationId);
@@ -134,10 +145,10 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         router.refresh();
         return;
       }
-      const recipient = whatsappRecipient(dispatchedTechnician.phone || dispatchedTechnician.mobile || "");
+      const recipient = whatsappRecipient(dispatchedTechnician.is_partner ? normalizedPartnerWhatsapp : (dispatchedTechnician.phone || dispatchedTechnician.mobile || ""));
       if (recipient) {
         const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-        const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.service_order_id ?? dispatchedTicket.ticket_number, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
+        const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
         const whatsappWindow = window.open(url, "_blank", "noopener,noreferrer");
@@ -163,7 +174,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setMessage("O link seguro desta OS não está disponível para reenvio. Gere um novo acesso antes de comunicar.");
       return;
     }
-    const phone = whatsappRecipient(lastDispatch.technician.phone || lastDispatch.technician.mobile || "");
+    const phone = whatsappRecipient(lastDispatch.technician.is_partner ? partnerWhatsapp : (lastDispatch.technician.phone || lastDispatch.technician.mobile || ""));
     if (!phone) {
       setMessage("O técnico atual não possui um telefone válido cadastrado para WhatsApp.");
       return;
@@ -180,7 +191,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     const ticket = tickets.find((item) => item.id === order.ticket_id);
     const location = ticket ? locationsById.get(ticket.location_id) : undefined;
     if (!technician || !ticket || !order.scheduled_at) { setMessage("Não é possível reenviar: técnico, chamado ou agendamento atual não encontrado."); return; }
-    const phone = whatsappRecipient(technician.phone || technician.mobile || "");
+    const phone = whatsappRecipient(technician.is_partner ? (order.partner_whatsapp || "") : (technician.phone || technician.mobile || ""));
     if (!phone) { setMessage("O técnico atual não possui um telefone válido cadastrado para WhatsApp."); return; }
     setResendingOrderId(order.id); setMessage("");
     try {
@@ -189,7 +200,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       if (!response.ok || !payload.access?.token || !payload.access.code) { setMessage("Não foi possível gerar um novo acesso seguro para esta OS. Atualize a fila e tente novamente."); return; }
       const accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(payload.access.token)}&code=${encodeURIComponent(payload.access.code)}`;
       if (!isShareableAccessLink(accessUrl)) { setMessage("O link seguro retornado não é válido para reenvio."); return; }
-      const body = buildWhatsAppMessage({ technicianName: technician.full_name, ticketNumber: ticket.ticket_number, orderNumber: order.order_number, requesterName: ticket.requester_contact_name, requesterPhone: ticket.requester_contact_phone, address: location ? `${location.name} · ${[location.street, location.street_number, location.complement, location.district, location.postal_code, location.city, location.state_code].filter(Boolean).join(", ")}` : null, scheduledAt: order.scheduled_at, description: ticket.title, accessUrl });
+      const body = buildWhatsAppMessage({ technicianName: technician.full_name, ticketNumber: ticket.ticket_number, orderNumber: order.order_number, partnerOrderNumber: order.partner_order_number, requesterName: ticket.requester_contact_name, requesterPhone: ticket.requester_contact_phone, address: location ? `${location.name} · ${[location.street, location.street_number, location.complement, location.district, location.postal_code, location.city, location.state_code].filter(Boolean).join(", ")}` : null, scheduledAt: order.scheduled_at, description: ticket.title, accessUrl });
       const url = buildWhatsAppUrl(phone, body);
       setWhatsappUrl(url);
       const opened = window.open(url, "_blank", "noopener,noreferrer");
@@ -231,7 +242,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           <div><p className="text-sm font-semibold">{selected.ticket_number} · {selected.title}</p><p className="mt-1 text-sm text-slate-600">{locationsById.get(selected.location_id)?.city ?? "Local não definido"}</p></div>
           <div role="status" className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5"><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Próxima ação</p><p className="mt-1 text-sm font-semibold text-sky-950">{nextAction.title}</p><p className="mt-0.5 text-xs text-sky-900">{nextAction.description}</p></div>
           <div className="block text-sm font-medium"><span>Polo / localidade do chamado</span><div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800" aria-label="Polo ou localidade do chamado">{locationsById.get(locationId)?.name ?? "Polo não informado"}{locationsById.get(locationId)?.city ? ` · ${locationsById.get(locationId)?.city}` : ""}</div><span className="mt-1 block text-xs font-normal text-slate-500">Puxado automaticamente do chamado. Para alterar, corrija a localidade no chamado antes do despacho.</span></div>
-          <label className="block text-sm font-medium">Técnico<select required value={technicianId} onChange={(event) => setTechnicianId(event.target.value)} aria-describedby="dispatch-technician-help" className="mt-1 w-full rounded-lg border border-slate-300 p-2"><option value="">Selecione o técnico</option>{options.map((technician) => <option key={technician.id} value={technician.id}>{technician.full_name} · {technician.base_city ?? "base não informada"} · {technicianStatusLabel[technician.status] ?? technician.status}</option>)}</select><span id="dispatch-technician-help" className="mt-1 block text-xs font-normal text-slate-500">Somente técnicos ativos da organização deste chamado aparecem aqui.</span></label>
+          <label className="block text-sm font-medium">Técnico<select required value={technicianId} onChange={(event) => { setTechnicianId(event.target.value); setPartnerWhatsapp(""); setPartnerOrderNumber(""); }} aria-describedby="dispatch-technician-help" className="mt-1 w-full rounded-lg border border-slate-300 p-2"><option value="">Selecione o técnico</option>{options.map((technician) => <option key={technician.id} value={technician.id}>{technician.full_name}{technician.is_partner ? " · Técnico parceiro" : ""} · {technician.base_city ?? "base não informada"} · {technicianStatusLabel[technician.status] ?? technician.status}</option>)}</select><span id="dispatch-technician-help" className="mt-1 block text-xs font-normal text-slate-500">Somente técnicos ativos da organização deste chamado aparecem aqui.</span></label>
+          {selectedTechnician?.is_partner ? <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-amber-900">Dados da atribuição parceira</p><label className="block text-sm font-medium text-amber-950">WhatsApp do técnico parceiro<input required value={partnerWhatsapp} onChange={(event) => setPartnerWhatsapp(event.target.value)} inputMode="tel" placeholder="+55 (11) 99999-9999" className="mt-1 w-full rounded-lg border border-amber-300 bg-white p-2" /><span className="mt-1 block text-xs font-normal">Informe o número que receberá este atendimento; ele não será substituído pelo telefone cadastrado.</span></label><label className="block text-sm font-medium text-amber-950">OS do técnico parceiro <span className="font-normal">(opcional)</span><input value={partnerOrderNumber} onChange={(event) => setPartnerOrderNumber(event.target.value)} placeholder="Ex.: ABC-000123" className="mt-1 w-full rounded-lg border border-amber-300 bg-white p-2" /><span className="mt-1 block text-xs font-normal">A identificação será preservada exatamente como informada.</span></label></div> : null}
           {selected && !options.length ? <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">Nenhum técnico elegível para esta organização. {allSelectedOrganizationTechnicians.length ? "Os técnicos cadastrados estão indisponíveis; habilite o cadastro ou ajuste o status operacional." : "Cadastre um técnico nesta organização antes de agendar a visita."} <Link href="/portal/technicians" className="font-semibold underline">Abrir técnicos</Link></p> : null}
           {selectedTechnician ? <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><strong className="text-slate-800">Agenda conhecida de {selectedTechnician.full_name}</strong>{nextOrders.length ? <ul className="mt-2 space-y-1">{nextOrders.slice(0, 5).map((order) => <li key={order.id}>{new Date(order.scheduled_at!).toLocaleString("pt-BR")} · {order.order_number}</li>)}</ul> : <p className="mt-1">Nenhuma OS ativa agendada nesta lista.</p>}<p className="mt-2">A disponibilidade final e o conflito de horário são verificados no despacho.</p><p className="mt-3 font-medium text-slate-700">WhatsApp do técnico: {selectedTechnician.mobile || selectedTechnician.phone || "não cadastrado"}</p></div> : null}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1"><label className="block text-sm font-medium">Data agendada<input required type="date" value={scheduledDate} onChange={(event) => setScheduledDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label><label className="block text-sm font-medium">Horário<select required value={shift} onChange={(event) => setShift(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2"><option value="">Selecione o período</option>{Object.entries(shiftWindows).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label></div>
