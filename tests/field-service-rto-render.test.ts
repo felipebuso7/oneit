@@ -71,4 +71,9 @@ describe("RTO Field Service", () => {
     expect((await import("node:fs/promises")).readFile("src/domain/reports/pdf.ts", "utf8")).resolves.toContain("SOMATÓRIA DA DISTÂNCIA PERCORRIDA");
     expect((await renderFieldServiceRtoPdf(snapshot)).byteLength).toBeGreaterThan(0);
   });
+
+  it("mantém espaçamento explícito entre as seções do template", async () => {
+    const source = await import("node:fs/promises").then((fs) => fs.readFile("src/domain/reports/pdf.ts", "utf8"));
+    expect(source).toContain("y -= 48");
+  });
 });

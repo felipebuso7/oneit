@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ storage: vi.fn(), render: vi.fn() }));
-vi.mock("@/domain/reports/pdf", () => ({ fieldServiceRtoSnapshotSchema: { safeParse: () => ({ success: true, data: { evidence: [], template_version: "RTO_TRAVEL_V3" } }) }, renderFieldServiceRtoPdf: mocks.render }));
+vi.mock("@/domain/reports/pdf", () => ({ fieldServiceRtoSnapshotSchema: { safeParse: () => ({ success: true, data: { evidence: [], template_version: "RTO_TRAVEL_V3", distance_one_way_km: 5.3, estimated_return_km: 5.3, estimated_total_km: 10.6 } }) }, renderFieldServiceRtoPdf: mocks.render }));
 vi.mock("@/lib/reports/normalize-evidence-image", () => ({ normalizeEvidenceImage: vi.fn() }));
 vi.mock("@/lib/supabase/storage-admin", () => ({ createStorageAdmin: mocks.storage }));
 import { mergeApprovedTravelLocation, storeFieldServiceRtoPdf } from "@/lib/reports/store-field-service-rto";

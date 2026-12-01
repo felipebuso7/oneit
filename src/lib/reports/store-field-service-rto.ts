@@ -24,7 +24,10 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
     .single();
   const snapshot = report ? fieldServiceRtoSnapshotSchema.safeParse(report.snapshot) : null;
   if (error || !report || !snapshot?.success) throw new Error("RTO_SNAPSHOT_UNAVAILABLE");
-  if (report.storage_path && snapshot.data.template_version === CURRENT_RTO_TEMPLATE_VERSION) {
+  const hasApprovedTravelDistances = snapshot.data.distance_one_way_km != null
+    && snapshot.data.estimated_return_km != null
+    && snapshot.data.estimated_total_km != null;
+  if (report.storage_path && snapshot.data.template_version === CURRENT_RTO_TEMPLATE_VERSION && hasApprovedTravelDistances) {
     const storage = createStorageAdmin("ticket-reports");
     const { data: signed } = await storage.createSignedUrl(report.storage_path, 300);
     if (signed?.signedUrl) return { reportId: report.id, downloadUrl: signed.signedUrl };
