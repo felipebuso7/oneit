@@ -105,7 +105,7 @@ export async function generateFieldServiceRto(formData: FormData) {
   if (!/^[0-9a-f-]{36}$/i.test(queueId)) returnToReview(formData, "/portal/review?message=Fila+de+RTO+inválida.");
   const { supabase } = await requireUser();
   const { data, error } = await supabase.rpc("generate_field_service_rto", { target_queue_id: queueId });
-  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("RTO_REVIEW_REQUIRED") ? "A OS precisa ser aprovada antes de gerar o RTO." : error.message.includes("RTO_DATA_INCOMPLETE") ? "Faltam dados do atendimento técnico para gerar o RTO." : "Não foi possível gerar o RTO.")}`);
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("RTO_REVIEW_REQUIRED") ? "A OS precisa ser aprovada antes de gerar o RTO." : error.message.includes("RTO_DATA_INCOMPLETE") ? "Faltam dados do atendimento técnico para gerar o RTO." : error.message.includes("RTO_NOT_AUTHORIZED") ? "Seu perfil não está autorizado a gerar o RTO desta organização." : "Não foi possível gerar o RTO. Atualize a validação e tente novamente.")}`);
   try {
     await storeFieldServiceRtoPdf(supabase, data);
   } catch (cause) {
