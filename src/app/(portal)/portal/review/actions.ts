@@ -133,6 +133,18 @@ export async function updateFieldServiceOrderLpuLineQuantity(formData: FormData)
   returnToReview(formData, "/portal/review?message=Quantidade+atualizada+na+composição.");
 }
 
+export async function updateFieldServiceSubmissionReport(formData: FormData) {
+  const submissionId = String(formData.get("submissionId") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  const report = String(formData.get("report") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(submissionId) || report.length < 10 || report.length > 10000 || reason.length < 3 || reason.length > 500) returnToReview(formData, "/portal/review?message=Informe+um+relato+e+motivo+válidos.");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("update_field_service_submission_report", { target_submission_id: submissionId, target_report: report, target_reason: reason });
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("AUTHORIZED") ? "Seu perfil não pode editar o relato." : "Não foi possível editar o relato do atendimento.")}`);
+  revalidatePath("/portal/review"); revalidatePath("/portal/field-service-reports");
+  returnToReview(formData, "/portal/review?message=Relato+do+atendimento+atualizado.");
+}
+
 export async function generateFieldServiceRto(formData: FormData) {
   const queueId = String(formData.get("queueId") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(queueId)) returnToReview(formData, "/portal/review?message=Fila+de+RTO+inválida.");

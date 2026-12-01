@@ -16,6 +16,7 @@ import {
   removeFieldServiceOrderLpuLine,
   restoreFieldServiceOrderLpuLine,
   updateFieldServiceOrderLpuLineQuantity,
+  updateFieldServiceSubmissionReport,
   reviewFieldServiceOrder,
   reviewTicket,
 } from "./actions";
@@ -1113,9 +1114,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                       <h4 className="font-semibold text-slate-950">
                         Execução e assinatura
                       </h4>
-                      <p className="mt-1 whitespace-pre-wrap text-slate-700">
-                        {submission?.execution_report ?? "Sem relato."}
-                      </p>
+                      {submission ? <form action={updateFieldServiceSubmissionReport} className="mt-2 space-y-2"><input type="hidden" name="returnOrderId" value={item.service_order_id}/><input type="hidden" name="submissionId" value={submission.id}/><label className="block text-xs font-semibold text-slate-700">Descrição da resolução (editável pelo gestor)<textarea name="report" defaultValue={submission.execution_report ?? ""} minLength={10} maxLength={10000} required className="mt-1 min-h-28 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-normal"/></label><div className="flex flex-wrap items-center gap-2"><input name="reason" minLength={3} maxLength={500} required placeholder="Motivo da correção" className="rounded-lg border border-slate-300 p-2 text-xs"/><button className="rounded-lg border border-cyan-700 px-3 py-2 text-xs font-semibold text-cyan-900">Salvar correção</button></div></form> : <p className="mt-1 whitespace-pre-wrap text-slate-700">Sem relato.</p>}
                       <p className="mt-3 text-slate-600">
                         Responsável:{" "}
                         <span className="font-medium text-slate-950">
