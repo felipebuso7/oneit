@@ -88,10 +88,6 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   const locationLabel = (value: Record<string, unknown> | null | undefined) => value ? [value.address, value.formattedAddress, value.latitude != null && value.longitude != null ? `${value.latitude}, ${value.longitude}` : null].filter(Boolean).join(" · ") || "Capturada" : "Indisponível";
   section("DESLOCAMENTO E LOCALIZAÇÃO"); text(`Origem — início do deslocamento: ${dateTime(snapshot.travel_started_at)} · Coordenada do evento registrada`); text(`Destino — check-in: ${dateTime(snapshot.checked_in_at)} · ${locationLabel(snapshot.check_in_location)}`); text(`Localização final — checkout: ${dateTime(snapshot.checked_out_at)} · ${locationLabel(snapshot.check_out_location)}`); text(`Distância rodoviária de ida: ${snapshot.distance_one_way_km == null ? "Pendente de cálculo" : `${snapshot.distance_one_way_km.toFixed(2).replace(".", ",")} km`}`); text(`Distância estimada de retorno: ${snapshot.estimated_return_km == null ? "Pendente de cálculo" : `${snapshot.estimated_return_km.toFixed(2).replace(".", ",")} km`}`); text(`Distância total estimada: ${snapshot.estimated_total_km == null ? "Pendente de cálculo" : `${snapshot.estimated_total_km.toFixed(2).replace(".", ",")} km`}`); text(`Método/status: ${snapshot.distance_method === "ROAD_ROUTE_ESTIMATE" ? "Distância rodoviária calculada" : "Cálculo rodoviário pendente"}`); y -= 8;
   section("RELATO TÉCNICO"); text(snapshot.execution_report ?? "Não informado"); y -= 8;
-  section("MATERIAIS UTILIZADOS");
-  if (!snapshot.materials_used.length) text("Nenhum material registrado pelo técnico.");
-  for (const material of snapshot.materials_used) text(`${material.code} · ${material.name}: ${material.quantity} ${material.unit}`);
-  y -= 8;
   section("COMPOSIÇÃO LPU / PRECIFICAÇÃO");
   const contentWidth = width - (2 * margin);
   const tableColumns = [
