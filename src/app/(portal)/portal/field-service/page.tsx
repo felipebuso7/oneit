@@ -19,7 +19,7 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     <div className="mt-6"><OneitEmptyState title="Acesso restrito" description="Seu perfil não possui permissão de despacho nesta organização." /></div>
   </section>;
 
-  const [ticketResult, initialOrderResult, technicianResult, fieldTechnicianResult, locationResult, reviewResult] = await Promise.all([
+  const [initialTicketResult, initialOrderResult, initialTechnicianResult, fieldTechnicianResult, locationResult, reviewResult] = await Promise.all([
     supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,title,priority,operational_status,administrative_status,opened_at,requester_contact_name,requester_contact_phone")
       .in("organization_id", organizationIds).order("opened_at", { ascending: false }).limit(300),
     supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id,scheduled_at")
@@ -38,6 +38,12 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     supabase.from("field_service_review_queue").select("id,organization_id,service_order_id,status")
       .in("organization_id", organizationIds).eq("status", "PENDING").limit(300),
   ]);
+  const ticketResult = initialTicketResult.error
+    ? await supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,title,priority,operational_status,administrative_status,opened_at").in("organization_id", organizationIds).order("opened_at", { ascending: false }).limit(300)
+    : initialTicketResult;
+  const technicianResult = initialTechnicianResult.error
+    ? await supabase.from("technicians").select("id,organization_id,full_name,phone,mobile,active").in("organization_id", organizationIds).eq("active", true).order("full_name").limit(300).then((result) => ({ ...result, data: (result.data ?? []).map((technician) => ({ ...technician, status: "AVAILABLE", base_city: null })) }))
+    : initialTechnicianResult;
   // Some older PostgREST schema caches briefly omit the scheduling column after
   // a migration. Keep the dispatch screen usable while the cache converges by
   // retrying the minimal order projection; the user can still assign/dispatch
@@ -73,7 +79,7 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
   const contactResult = locationIds.length
     ? await supabase.from("location_contacts").select("id,location_id,name,phone,mobile,active").in("location_id", locationIds).eq("active", true).order("name").limit(500)
     : { data: [], error: null };
-  if (contactResult.error) throw new Error("Não foi possível carregar os contatos das localidades.");
+  if (contactResult.error) console.error("[field-service] contacts unavailable", { code: contactResult.error.code });
 
   const dispatchMappings = withMissingOperationalMappings(optionalFieldTechnicians, technicianResult.data ?? []);
   // The operational technician table is the sole source of truth for the
