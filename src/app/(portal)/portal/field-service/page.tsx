@@ -45,6 +45,12 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
   const orderResult = initialOrderResult.error
     ? await supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id").in("organization_id", organizationIds).neq("status", "CANCELLED").limit(300).then((result) => ({ ...result, data: (result.data ?? []).map((order) => ({ ...order, scheduled_at: null })) }))
     : initialOrderResult;
+  if (reviewResult.error) {
+    // The review queue is auxiliary to dispatch. A stale PostgREST view/cache
+    // must not blank the entire assignment screen; an empty queue is safe and
+    // the queue will repopulate on the next refresh.
+    console.error("[field-service] review queue unavailable", { code: reviewResult.error.code });
+  }
   if (ticketResult.error || orderResult.error || technicianResult.error || fieldTechnicianResult.error || locationResult.error) {
     console.error("[field-service] dispatch load failed", {
       tickets: ticketResult.error?.code,
@@ -82,6 +88,6 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     <OneitPageHeader eyebrow="Operação" title="Agendamento de OS" description="Selecione um chamado, defina o técnico e agende a visita em uma só tela." />
     <DispatchWorkspace tickets={(ticketResult.data ?? []).filter((ticket) => activeTicketIds.has(ticket.id))} orders={visibleOrders}
       technicians={dispatchTechnicians} locations={locationResult.data ?? []} locationContacts={contactResult.data ?? []}
-      pendingReviews={reviewResult.data ?? []} unlinkedTechnicians={unlinkedTechnicians} unavailableTechnicians={unavailableTechnicians} initialTicketId={initialTicketId} />
+      pendingReviews={reviewResult.error ? [] : (reviewResult.data ?? [])} unlinkedTechnicians={unlinkedTechnicians} unavailableTechnicians={unavailableTechnicians} initialTicketId={initialTicketId} />
   </section>;
 }
