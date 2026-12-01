@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { readLimitedBody } from "@/lib/http/limited-body";
 import { z } from "zod";
+import { createStorageAdmin } from "@/lib/supabase/storage-admin";
 
 const inputSchema = z.object({ token: z.string().min(32).max(128), code: z.string().regex(/^\d{6}$/) });
 
@@ -35,5 +36,18 @@ export async function POST(request: Request) {
   if (timelineError || !timeline?.[0]) return reply(503, "ACCESS_TIMELINE_UNAVAILABLE");
   const { data: draft, error: draftError } = await supabase.rpc("get_partner_service_order_draft", { target_token: parsed.data.token, target_code: parsed.data.code });
   if (draftError) return reply(503, "ACCESS_DRAFT_UNAVAILABLE");
-  return Response.json({ context: { ...data[0], ...timeline[0], draft: draft?.[0] ?? null, access_expires_at: progress[0].expires_at, partner_accepted: progress[0].accepted } }, { headers: { "Cache-Control": "no-store" } });
+  const draftRow = draft?.[0] ?? null;
+  let hydratedDraft = draftRow;
+  if (draftRow && Array.isArray(draftRow.evidence) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const storage = createStorageAdmin("ticket-evidences");
+    const evidence = await Promise.all(draftRow.evidence.map(async (item: unknown) => {
+      if (!item || typeof item !== "object") return item;
+      const value = item as { storagePath?: string };
+      if (!value.storagePath?.startsWith("partner/")) return item;
+      const { data: signed } = await storage.createSignedUrl(value.storagePath, 900);
+      return signed?.signedUrl ? { ...value, signedUrl: signed.signedUrl } : item;
+    }));
+    hydratedDraft = { ...draftRow, evidence };
+  }
+  return Response.json({ context: { ...data[0], ...timeline[0], draft: hydratedDraft, access_expires_at: progress[0].expires_at, partner_accepted: progress[0].accepted } }, { headers: { "Cache-Control": "no-store" } });
 }
