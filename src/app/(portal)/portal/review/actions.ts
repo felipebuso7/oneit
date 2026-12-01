@@ -35,6 +35,15 @@ function closureMessage(message: string | undefined): string {
   return "Encerramento não aceito. Confira o PDF, a versão do chamado e a permissão.";
 }
 
+function materialReviewMessage(message: string | undefined): string {
+  if (message?.includes("MATERIAL_REVIEW_NOT_AUTHORIZED")) return "Seu perfil não pode revisar materiais.";
+  if (message?.includes("MATERIAL_REVIEW_INVALID_STATE")) return "A OS não está mais disponível para revisão de materiais.";
+  if (message?.includes("MATERIAL_REVIEW_INVALID_QUANTITY")) return "Informe uma quantidade válida.";
+  if (message?.includes("MATERIAL_REVIEW_REASON_REQUIRED")) return "Informe o motivo da decisão (mínimo 3 caracteres).";
+  if (message?.includes("MATERIAL_USAGE_NOT_FOUND")) return "O material não foi encontrado. Atualize a fila.";
+  return "Não foi possível revisar o material.";
+}
+
 export async function reviewTicket(formData: FormData) {
   const parsed = reviewSchema.safeParse({ ticketId: formData.get("ticketId"), version: formData.get("version"), decision: formData.get("decision"), reason: formData.get("reason") });
   if (!parsed.success) redirect("/portal/review?message=Informe+a+decisão+e+uma+justificativa+de+ao+menos+10+caracteres.");
@@ -68,9 +77,29 @@ export async function addFieldServiceOrderLpuLine(formData: FormData) {
   }
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("add_field_service_order_lpu_line", { target_service_order_id: serviceOrderId, target_lpu_item_id: lpuItemId, target_quantity: quantity });
-  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("LPU") ? "Item LPU inválido ou incompatível com a organização." : "Não foi possível lançar o item LPU.")}`);
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("LPU_MATERIAL_REJECTED") ? "Este material foi reprovado pelo gestor e não pode ser aplicado à LPU." : error.message.includes("LPU") ? "Item LPU inválido ou incompatível com a organização." : "Não foi possível lançar o item LPU.")}`);
   revalidatePath("/portal/review"); revalidatePath("/portal/field-service");
   returnToReview(formData, "/portal/review?message=Item+LPU+lançado+na+OS.");
+}
+
+export async function reviewFieldServiceMaterial(formData: FormData) {
+  const usageId = String(formData.get("usageId") ?? "");
+  const action = String(formData.get("reviewAction") ?? "");
+  const quantity = Number(formData.get("quantity"));
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(usageId) || !["ADJUST", "REJECT"].includes(action) || reason.length < 3 || reason.length > 500 || (action === "ADJUST" && (!Number.isFinite(quantity) || quantity <= 0 || quantity > 100000))) {
+    returnToReview(formData, "/portal/review?message=Informe uma quantidade e um motivo válidos.");
+  }
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("review_service_order_material_usage", {
+    target_usage_id: usageId,
+    target_action: action,
+    target_quantity: action === "ADJUST" ? quantity : null,
+    target_reason: reason,
+  });
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(materialReviewMessage(error.message))}`);
+  revalidatePath("/portal/review"); revalidatePath("/portal/field-service");
+  returnToReview(formData, action === "REJECT" ? "/portal/review?message=Material reprovado e retirado da composição." : "/portal/review?message=Quantidade do material atualizada.");
 }
 
 export async function addFieldServiceOrderLpuComposition(formData: FormData) {

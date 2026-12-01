@@ -17,6 +17,7 @@ import {
   removeFieldServiceOrderLpuLine,
   restoreFieldServiceOrderLpuLine,
   updateFieldServiceOrderLpuLineQuantity,
+  reviewFieldServiceMaterial,
   updateFieldServiceSubmissionReport,
   reviewFieldServiceOrder,
   reviewTicket,
@@ -51,12 +52,16 @@ type ReviewTicket = {
   location_id: string;
 };
 type OrderMaterial = {
+  id: string;
   service_order_id: string;
   lpu_item_id: string;
   material_code: string;
   material_name: string;
   unit: string;
   quantity: number;
+  manager_status: "PENDING" | "ADJUSTED" | "REJECTED";
+  approved_quantity: number | null;
+  manager_reason: string | null;
 };
 type ReviewComposition = {
   id: string;
@@ -125,20 +130,23 @@ function UsedMaterialsReview({
         <ul className="mt-2 space-y-2">
           {materials.map((material) => (
             <li
-              key={material.lpu_item_id}
+              key={material.id}
               className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2"
             >
               <span className="text-slate-700">
                 {material.material_name} ·{" "}
                 <strong>
-                  {material.quantity} {material.unit}
+                  {material.approved_quantity ?? material.quantity} {material.unit}
                 </strong>
               </span>
-              {pricedCodes.has(material.material_code) ? (
+              {material.manager_status === "REJECTED" ? (
+                <span className="text-xs font-semibold text-rose-700">Material reprovado</span>
+              ) : pricedCodes.has(material.material_code) ? (
                 <span className="text-xs font-semibold text-emerald-700">
                   Na composição LPU
                 </span>
               ) : (
+                <div className="flex flex-wrap gap-2">
                 <form action={addFieldServiceOrderLpuLine}>
                   <input type="hidden" name="returnOrderId" value={orderId} />
                   <input type="hidden" name="serviceOrderId" value={orderId} />
@@ -150,12 +158,29 @@ function UsedMaterialsReview({
                   <input
                     type="hidden"
                     name="quantity"
-                    value={material.quantity}
+                    value={material.approved_quantity ?? material.quantity}
                   />
                   <button className="rounded-lg border border-cyan-700 px-2.5 py-1.5 text-xs font-semibold text-cyan-900">
                     Aplicar à LPU
                   </button>
                 </form>
+                <details>
+                  <summary className="cursor-pointer rounded-lg border border-slate-400 px-2.5 py-1.5 text-xs font-semibold text-slate-700">Alterar / reprovar</summary>
+                  <div className="mt-2 grid gap-2 rounded border border-slate-200 bg-slate-50 p-2 sm:grid-cols-2">
+                    <form action={reviewFieldServiceMaterial}>
+                      <input type="hidden" name="returnOrderId" value={orderId} /><input type="hidden" name="usageId" value={material.id} /><input type="hidden" name="reviewAction" value="ADJUST" />
+                      <label className="text-xs font-medium">Quantidade aprovada<input name="quantity" type="number" min="0.001" step="0.001" defaultValue={material.approved_quantity ?? material.quantity} className="mt-1 w-full rounded border p-2 text-sm" required /></label>
+                      <input name="reason" placeholder="Motivo da alteração" className="mt-2 w-full rounded border p-2 text-xs" required minLength={3} />
+                      <button className="mt-2 rounded bg-cyan-900 px-2 py-1.5 text-xs font-semibold text-white">Salvar alteração</button>
+                    </form>
+                    <form action={reviewFieldServiceMaterial}>
+                      <input type="hidden" name="returnOrderId" value={orderId} /><input type="hidden" name="usageId" value={material.id} /><input type="hidden" name="reviewAction" value="REJECT" />
+                      <input name="reason" placeholder="Motivo da reprovação" className="w-full rounded border p-2 text-xs" required minLength={3} />
+                      <button className="mt-2 rounded bg-rose-700 px-2 py-1.5 text-xs font-semibold text-white">Reprovar material</button>
+                    </form>
+                  </div>
+                </details>
+                </div>
               )}
             </li>
           ))}
@@ -561,7 +586,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
     ? await supabase
         .from("service_order_material_usages")
         .select(
-          "service_order_id, lpu_item_id, material_code, material_name, unit, quantity",
+          "id, service_order_id, lpu_item_id, material_code, material_name, unit, quantity, manager_status, approved_quantity, manager_reason",
         )
         .in("service_order_id", fieldOrderIds)
         .order("created_at")
@@ -917,7 +942,8 @@ export default async function ReviewPage({ searchParams }: PageProps) {
               const lines = fieldOrderLpu.filter(
                 (line) => line.service_order_id === item.service_order_id,
               );
-              const total = lines.reduce(
+              const activeLines = lines.filter((line) => line.active !== false);
+              const total = activeLines.reduce(
                 (sum, line) =>
                   sum + (line.active !== false ? Number(line.quantity) * Number(line.unit_price) : 0),
                 0,
@@ -1176,9 +1202,9 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                         }
                         lpuLines={lines as ReviewOrderLpuLine[]}
                       />
-                      {lines.length ? (
+                      {activeLines.length ? (
                         <p className="mt-3 font-semibold text-slate-950">
-                          LPU: {lines.length} item(ns) · R${" "}
+                          LPU: {activeLines.length} item(ns) · R${" "}
                           {total.toFixed(2).replace(".", ",")}
                         </p>
                       ) : (
