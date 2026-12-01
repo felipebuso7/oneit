@@ -13,6 +13,7 @@ import {
   addFieldServiceOrderLpuLine,
   closeFieldServiceTicket,
   generateFieldServiceRto,
+  reopenFieldServiceReview,
   removeFieldServiceOrderLpuLine,
   restoreFieldServiceOrderLpuLine,
   updateFieldServiceOrderLpuLineQuantity,
@@ -1369,14 +1370,12 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                       </p>
                     </div>
                     {report?.storage_path ? (
-                      <a
+                      <div className="flex flex-wrap gap-2"><a
                         href={`/api/field-service/rto?reportId=${report.id}&redirect=1`}
                         target="_blank"
                         rel="noreferrer"
                         className="rounded-lg border border-emerald-700 bg-white px-3 py-2 text-sm font-semibold text-emerald-900"
-                      >
-                        Baixar RTO
-                      </a>
+                      >Baixar RTO</a><details><summary className="cursor-pointer rounded-lg border border-amber-700 bg-white px-3 py-2 text-sm font-semibold text-amber-900">Voltar para edição</summary><form action={reopenFieldServiceReview} className="absolute z-20 mt-2 w-72 rounded-lg border border-amber-200 bg-white p-3 shadow-lg"><input type="hidden" name="returnOrderId" value={item.service_order_id}/><input type="hidden" name="queueId" value={item.id}/><label className="text-xs font-medium text-slate-800">Motivo da reabertura<input name="reason" required minLength={3} maxLength={500} className="mt-1 w-full rounded border p-2 text-xs" placeholder="Ex.: material lançado incorretamente"/></label><button className="mt-2 rounded bg-amber-700 px-3 py-2 text-xs font-semibold text-white">Confirmar reabertura</button></form></details></div>
                     ) : (
                       <form action={generateFieldServiceRto}>
                         <input

@@ -145,6 +145,17 @@ export async function updateFieldServiceSubmissionReport(formData: FormData) {
   returnToReview(formData, "/portal/review?message=Relato+do+atendimento+atualizado.");
 }
 
+export async function reopenFieldServiceReview(formData: FormData) {
+  const queueId = String(formData.get("queueId") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(queueId) || reason.length < 3 || reason.length > 500) returnToReview(formData, "/portal/review?message=Informe+o+motivo+da+reabertura.");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("reopen_field_service_review", { target_queue_id: queueId, target_reason: reason });
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("AUTHORIZED") ? "Seu perfil não pode reabrir esta OS." : "Não foi possível reabrir a OS para correção.")}`);
+  revalidatePath("/portal/review"); revalidatePath("/portal/field-service");
+  returnToReview(formData, "/portal/review?message=OS+reaberta+para+correção.+Os+dados+do+técnico+foram+preservados.");
+}
+
 export async function generateFieldServiceRto(formData: FormData) {
   const queueId = String(formData.get("queueId") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(queueId)) returnToReview(formData, "/portal/review?message=Fila+de+RTO+inválida.");
