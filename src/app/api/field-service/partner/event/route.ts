@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { readLimitedBody } from "@/lib/http/limited-body";
 import { z } from "zod";
+import { calculateRoadDistance } from "@/lib/geo/road-routing";
 
 const inputSchema = z.object({
   token: z.string().min(32).max(128),
@@ -82,6 +83,14 @@ export async function POST(request: Request) {
     if (message.includes("REPORT_INVALID") || message.includes("EVIDENCE_INVALID") || message.includes("EVIDENCE_REQUIRED") || message.includes("SIGNATURE_INVALID") || message.includes("SIGNATURE_REQUIRED") || message.includes("SUBMISSION_REQUIRED")) return reply(422, "EVENT_DATA_INVALID");
     const mapped = mapRpcError(`${message} ${error.code ?? ""}`);
     return reply(mapped.status, mapped.code);
+  }
+  if (parsed.data.event === "CHECK_IN") {
+    const { data: points } = await supabase.rpc("get_partner_route_points", { target_token: parsed.data.token, target_code: parsed.data.code });
+    const point = points?.[0] as { origin_latitude: number; origin_longitude: number; destination_latitude: number; destination_longitude: number } | undefined;
+    if (point) {
+      const route = await calculateRoadDistance({ latitude: Number(point.origin_latitude), longitude: Number(point.origin_longitude) }, { latitude: Number(point.destination_latitude), longitude: Number(point.destination_longitude) });
+      if (route) await supabase.rpc("record_partner_road_distance", { target_token: parsed.data.token, target_code: parsed.data.code, target_distance_m: Math.round(route.distanceMeters), target_provider: route.provider, target_profile: route.profile });
+    }
   }
   return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -25,3 +25,9 @@ export async function calculateRoadDistance(from: Coordinates, to: Coordinates, 
     clearTimeout(timeout);
   }
 }
+
+/** Contractual estimate: the return leg mirrors the confirmed outbound road route. */
+export function estimateRoadRoundTrip(distanceMeters: number) {
+  if (!Number.isFinite(distanceMeters) || distanceMeters < 0) return null;
+  return { outboundMeters: distanceMeters, estimatedReturnMeters: distanceMeters, estimatedTotalMeters: distanceMeters * 2 };
+}
