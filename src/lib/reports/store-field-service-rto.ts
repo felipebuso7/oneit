@@ -26,7 +26,16 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
   }
   const { data: reviewer, error: reviewerError } = await supabase.from("user_profiles").select("full_name").eq("id", report.generated_by).maybeSingle();
   if (reviewerError || !reviewer?.full_name?.trim()) throw new Error("RTO_REVIEWER_UNAVAILABLE");
-  const reportSnapshot = { ...snapshot.data, reviewer_name: reviewer.full_name.trim() };
+  const { data: ticketContext } = await supabase.from("tickets").select("requester_collaborator_id, department_unit_id").eq("id", report.ticket_id).maybeSingle();
+  const [{ data: requester }, { data: department }] = await Promise.all([
+    ticketContext?.requester_collaborator_id
+      ? supabase.from("collaborators").select("full_name").eq("id", ticketContext.requester_collaborator_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    ticketContext?.department_unit_id
+      ? supabase.from("organization_units").select("name").eq("id", ticketContext.department_unit_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  const reportSnapshot = { ...snapshot.data, reviewer_name: reviewer.full_name.trim(), requester_name: requester?.full_name?.trim() ?? null, department_name: department?.name?.trim() ?? null };
 
   const evidenceStorage = createStorageAdmin("ticket-evidences");
   const evidenceImages: ReportEvidenceImage[] = [];
