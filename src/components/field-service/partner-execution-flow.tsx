@@ -22,12 +22,16 @@ function technicianMaterialLabel(item: CatalogMaterial) {
   if (value.includes("patchcord") || value.includes("patch cord")) return "PatchCord";
   if (value.includes("cabo de rede") || value.includes("cabo_rede")) return "Cabo de rede";
   if (value.includes("rj-45") || value.includes("rj45")) return "RJ-45";
+  if (value.includes("keystone") || value.includes("key stone")) return "KeyStone";
+  if (value.includes("canaleta")) return "Canaleta";
+  if (value.includes("eletroduto")) return "Eletroduto";
   return item.name;
 }
 
 function technicianMaterialUnit(item: CatalogMaterial) {
   const label = technicianMaterialLabel(item);
   if (label === "Cabo de rede") return "m";
+  if (["Canaleta", "Eletroduto"].includes(label)) return "metro";
   return "unidade";
 }
 
@@ -112,7 +116,7 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
   const technicianCatalog = materialCatalog
-    .filter((item) => ["RJ-45", "Cabo de rede", "PatchCord"].includes(technicianMaterialLabel(item)))
+    .filter((item) => ["RJ-45", "Cabo de rede", "PatchCord", "KeyStone", "Canaleta", "Eletroduto"].includes(technicianMaterialLabel(item)))
     .map((item) => ({ ...item, name: technicianMaterialLabel(item), unit: technicianMaterialUnit(item) }));
 
   useEffect(() => {
@@ -334,7 +338,7 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
               <button type="button" onClick={() => setUsedMaterials((current) => current.filter((material) => material.lpuItemId !== item.lpuItemId))} aria-label={`Remover ${item.name}`} className="text-xs font-semibold text-red-700">Remover</button>
             </li>)}
           </ul> : <p className="mt-3 text-xs text-slate-500">Nenhum material utilizado.</p>}
-          {!technicianCatalog.length && <p className="mt-2 text-xs text-amber-800">Não há RJ-45, cabo de rede ou PatchCord vigentes na LPU desta organização. Solicite o cadastro ao gestor.</p>}
+          {!technicianCatalog.length && <p className="mt-2 text-xs text-amber-800">Não há materiais de campo vigentes na LPU desta organização. Solicite o cadastro ao gestor.</p>}
         </> : materialsError ? <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <p className="text-xs text-amber-900">Não foi possível carregar os materiais. O lançamento é opcional; você pode salvar o atendimento sem materiais e o gestor poderá complementar depois.</p>
           {materialsErrorCode ? <p className="mt-1 text-[11px] font-mono text-amber-800">Código: {materialsErrorCode}</p> : null}
