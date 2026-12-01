@@ -32,7 +32,15 @@ export function LpuSettingsClient({ organizations, initialItems }: { organizatio
     if (!organizationId || !payload.code || !payload.description || !Number.isFinite(payload.unitPrice) || payload.unitPrice < 0) { setNotice("Selecione a organização e informe código, descrição e valor válido."); return; }
     const response = await fetch(editingId ? `/api/field-service/lpu/${editingId}` : "/api/field-service/lpu", { method: editingId ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const body = await response.json().catch(() => ({})) as { item?: Item; code?: string };
-    if (!response.ok || !body.item) { setNotice(body.code === "LPU_ITEM_ALREADY_EXISTS" ? "Este código já existe nesta organização." : "Não foi possível salvar o item LPU."); return; }
+    if (!response.ok || !body.item) {
+      const message = body.code === "LPU_ITEM_ALREADY_EXISTS" ? "Este código já existe nesta organização."
+        : body.code === "LPU_NOT_AUTHORIZED" ? "Seu perfil não tem permissão para cadastrar itens nesta organização."
+        : body.code === "LPU_INVALID_DATA" ? "Os dados informados não atendem às regras da LPU."
+        : body.code === "LPU_REQUIRED_FIELD" ? "Preencha todos os campos obrigatórios."
+        : body.code === "ORIGIN_REJECTED" ? "A sessão do portal expirou. Recarregue a página e tente novamente."
+        : "Não foi possível salvar o item LPU.";
+      setNotice(message); return;
+    }
     setItems((current) => editingId ? current.map((item) => item.id === editingId ? body.item! : item) : [...current, body.item!]);
     setEditingId(null); event.currentTarget.reset(); setNotice(editingId ? "Item atualizado." : "Item cadastrado.");
   }

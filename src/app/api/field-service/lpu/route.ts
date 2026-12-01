@@ -43,6 +43,17 @@ export async function POST(request: Request) {
   if (authError || !auth.user) return reply(401, "AUTH_REQUIRED");
   const value = parsed.data;
   const { data, error } = await supabase.from("field_service_lpu_items").insert({ organization_id: value.organizationId, code: value.code.toUpperCase(), description: value.description, kind: value.kind, unit: value.unit, unit_price: value.unitPrice, valid_from: value.validFrom ?? new Date().toISOString().slice(0, 10), valid_until: value.validUntil ?? null, active: true }).select(select).single();
-  if (error) return reply(error.code === "23505" ? 409 : 503, error.code === "23505" ? "LPU_ITEM_ALREADY_EXISTS" : "LPU_ITEM_SAVE_UNAVAILABLE");
+  if (error) {
+    // Preserve the safe, user-facing code while retaining the real database
+    // code in server logs. This makes RLS/constraint failures diagnosable
+    // without exposing schema details to the browser.
+    console.error("[lpu] insert failed", { code: error.code, message: error.message, organizationId: value.organizationId });
+    const mapped = error.code === "23505" ? [409, "LPU_ITEM_ALREADY_EXISTS"] as const
+      : error.code === "42501" ? [403, "LPU_NOT_AUTHORIZED"] as const
+      : error.code === "23514" ? [400, "LPU_INVALID_DATA"] as const
+      : error.code === "23502" ? [400, "LPU_REQUIRED_FIELD"] as const
+      : [503, "LPU_ITEM_SAVE_UNAVAILABLE"] as const;
+    return reply(mapped[0], mapped[1]);
+  }
   return Response.json({ item: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }
