@@ -20,7 +20,7 @@ export function buildWhatsAppMessage(input: WhatsAppMessageInput): string {
     ...(input.customer ? [`Cliente: ${input.customer}`] : []),
     ...(input.unit ? [`Unidade: ${input.unit}`] : []),
     `Endereço: ${input.address || "Não informado"}`,
-    `Agendamento: ${new Date(input.scheduledAt).toLocaleString("pt-BR")}`,
+    `Agendamento: ${new Date(input.scheduledAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
     "",
     `Serviço: ${input.description}`,
     "",

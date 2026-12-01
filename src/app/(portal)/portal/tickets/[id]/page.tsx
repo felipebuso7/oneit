@@ -98,5 +98,5 @@ export default async function TicketCaseFilePage({ params, searchParams }: PageP
 }
 
 function Data({ label, value }: { label: string; value: ReactNode }) { return <div><dt className="text-slate-500">{label}</dt><dd>{value}</dd></div>; }
-function formatDate(value: string) { return new Date(value).toLocaleString("pt-BR"); }
+function formatDate(value: string) { return new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }); }
 function relationshipLabel(value: string) { return ({ AFFECTED: "Afetado", RELATED: "Relacionado", REPLACEMENT: "Substituição" }[value] ?? value); }

@@ -136,7 +136,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         router.refresh();
         return;
       }
-      const recipient = whatsappRecipient(dispatchedTechnician.mobile || dispatchedTechnician.phone || "");
+      const recipient = whatsappRecipient(dispatchedTechnician.phone || dispatchedTechnician.mobile || "");
       if (recipient) {
         const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
         const waze = dispatchedLocation ? `https://waze.com/ul?q=${encodeURIComponent(`${dispatchedLocation.street ?? ""} ${dispatchedLocation.street_number ?? ""}, ${dispatchedLocation.city}, ${dispatchedLocation.state_code ?? "SP"}`)}` : "";
@@ -165,7 +165,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setMessage("O link seguro desta OS não está disponível para reenvio. Gere um novo acesso antes de comunicar.");
       return;
     }
-    const phone = whatsappRecipient(lastDispatch.technician.mobile || lastDispatch.technician.phone || "");
+    const phone = whatsappRecipient(lastDispatch.technician.phone || lastDispatch.technician.mobile || "");
     if (!phone) {
       setMessage("O técnico atual não possui um telefone válido cadastrado para WhatsApp.");
       return;
@@ -182,7 +182,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     const ticket = tickets.find((item) => item.id === order.ticket_id);
     const location = ticket ? locationsById.get(ticket.location_id) : undefined;
     if (!technician || !ticket || !order.scheduled_at) { setMessage("Não é possível reenviar: técnico, chamado ou agendamento atual não encontrado."); return; }
-    const phone = whatsappRecipient(technician.mobile || technician.phone || "");
+    const phone = whatsappRecipient(technician.phone || technician.mobile || "");
     if (!phone) { setMessage("O técnico atual não possui um telefone válido cadastrado para WhatsApp."); return; }
     setResendingOrderId(order.id); setMessage("");
     try {

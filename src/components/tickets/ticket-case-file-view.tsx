@@ -72,4 +72,4 @@ export function TicketCaseFileView({ ticket, requesterName, groupLabel, level, c
 }
 
 function Data({ label, value }: { label: string; value: React.ReactNode }) { return <div><dt className="text-slate-500">{label}</dt><dd className="mt-0.5 text-slate-900">{value}</dd></div>; }
-function formatDate(value: string | null) { return value ? new Date(value).toLocaleString("pt-BR") : "Não informado"; }
+function formatDate(value: string | null) { return value ? new Date(value).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "Não informado"; }
