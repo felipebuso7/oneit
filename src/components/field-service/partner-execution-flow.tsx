@@ -117,6 +117,8 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
   });
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
+  const draftHydrated = useRef(false);
+  const draftKey = accessCode ? `oneit:field-draft:${access.ticket}:${accessCode}` : null;
   const technicianCatalog = materialCatalog
     .filter((item) => ["RJ-45", "Conector RJ-45", "Cabo de rede", "PatchCord", "KeyStone", "Canaleta", "Eletroduto"].includes(technicianMaterialLabel(item)))
     .map((item) => ({ ...item, name: technicianMaterialLabel(item), unit: technicianMaterialUnit(item) }));
@@ -128,6 +130,36 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
     window.addEventListener("offline", update);
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
+
+  // Keep a small, atendimento-scoped recovery copy on the device. It never
+  // contains credentials and is removed only after the backend confirms the
+  // checkout. This protects mobile forms from reloads and transient failures.
+  useEffect(() => {
+    if (!draftKey || draftHydrated.current) return;
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (raw) {
+        const draft = JSON.parse(raw) as { report?: string; name?: string; signature?: string; evidence?: Evidence[]; materials?: UsedMaterial[] };
+        if (typeof draft.report === "string" && draft.report.length > report.length) setReport(draft.report);
+        if (typeof draft.name === "string" && draft.name.length > name.length) setName(draft.name);
+        if (typeof draft.signature === "string" && draft.signature.length > signature.length) setSignature(draft.signature);
+        if (Array.isArray(draft.evidence) && draft.evidence.length > evidence.length) setEvidence(draft.evidence);
+        if (Array.isArray(draft.materials) && draft.materials.length > usedMaterials.length) setUsedMaterials(draft.materials);
+        setNotice("Rascunho local recuperado. Confirme as informações antes de continuar.");
+      }
+    } catch { /* storage indisponível/quota cheia não bloqueia o atendimento */ }
+    draftHydrated.current = true;
+  }, [draftKey, report.length, name.length, signature.length, evidence.length, usedMaterials.length]);
+
+  useEffect(() => {
+    if (!draftKey || !draftHydrated.current) return;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(draftKey, JSON.stringify({ version: 1, savedAt: new Date().toISOString(), report, name, signature, evidence, materials: usedMaterials }));
+      } catch { /* keep form usable when local quota is unavailable */ }
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [draftKey, report, name, signature, evidence, usedMaterials]);
 
   useEffect(() => {
     if (!accessToken || !accessCode) return;
@@ -216,7 +248,7 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
     } finally { setBusy(false); }
   };
   const move = (event: "TRAVEL_STARTED" | "CHECK_IN" | "CHECK_OUT", next: typeof step, message: string) => {
-    void submitEvent(event).then((ok) => { if (ok) { const now = new Date().toISOString(); setStep(next); setStepTimes((current) => ({ ...current, ...(event === "TRAVEL_STARTED" ? { travel: now } : event === "CHECK_IN" ? { arrival: now } : { checkout: now }) })); setNotice(message); if (next === "DONE") onLocalComplete(); } });
+    void submitEvent(event).then((ok) => { if (ok) { const now = new Date().toISOString(); setStep(next); setStepTimes((current) => ({ ...current, ...(event === "TRAVEL_STARTED" ? { travel: now } : event === "CHECK_IN" ? { arrival: now } : { checkout: now }) })); setNotice(message); if (next === "DONE") { try { if (draftKey) window.localStorage.removeItem(draftKey); } catch {} onLocalComplete(); } } });
   };
   const addPhotos = async (files: FileList | null) => {
     if (!files?.length) return;
