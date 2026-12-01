@@ -17,6 +17,3 @@ $$;
 drop trigger if exists normalize_rto_pending_distance on public.field_service_rto_reports;
 create trigger normalize_rto_pending_distance before insert or update of snapshot on public.field_service_rto_reports
 for each row execute function public.normalize_rto_pending_distance();
-update public.field_service_rto_reports
-set snapshot = snapshot || jsonb_build_object('distance_method','PENDING_ROAD_ROUTE','travel_calculation_status','PENDING')
-where coalesce(snapshot->>'distance_method','') = 'STRAIGHT_LINE_ESTIMATE';
