@@ -34,6 +34,12 @@ export const fieldServiceRtoSnapshotSchema = z.object({
 });
 export type FieldServiceRtoSnapshot = z.infer<typeof fieldServiceRtoSnapshotSchema>;
 
+/** Presentation-only fallback for empty report fields; persisted data is untouched. */
+export const displayReportValue = (value: unknown): string => {
+  if (value === null || value === undefined || (typeof value === "string" && !value.trim())) return "-";
+  return String(value);
+};
+
 const operationalStatusLabel: Record<string, string> = {
   VALIDATED: "Validada", COMPLETED: "Concluída", CHECKED_IN: "Em atendimento",
   IN_SERVICE: "Em atendimento", ON_SITE: "No local", TRAVEL_STARTED: "Em deslocamento",
@@ -67,15 +73,15 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   const section = (value: string) => { ensureSpace(30); page.drawRectangle({ x: margin, y: y - 6, width: width - (2 * margin), height: 22, color: rgb(0.02, 0.17, 0.35) }); page.drawText(safeText(value), { x: margin + 8, y, size: 10, font: bold, color: rgb(1, 1, 1) }); y -= 32; };
   const money = (value: number) => `R$ ${value.toFixed(2).replace(".", ",")}`;
   const dateTime = (value: string | null | undefined) => {
-    if (!value) return "Não informado";
+    if (!value) return "-";
     const parsed = new Date(value);
-    if (Number.isNaN(parsed.getTime())) return "Não informado";
+    if (Number.isNaN(parsed.getTime())) return "-";
     return new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "America/Sao_Paulo" }).format(parsed);
   };
   const duration = (from: string | null | undefined, to: string | null | undefined) => {
-    if (!from || !to) return "Não calculado";
+    if (!from || !to) return "-";
     const seconds = Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 1000));
-    if (!Number.isFinite(seconds)) return "Não calculado";
+    if (!Number.isFinite(seconds)) return "-";
     const days = Math.floor(seconds / 86400); const hours = Math.floor((seconds % 86400) / 3600); const minutes = Math.floor((seconds % 3600) / 60);
     if (days) return `${days}d ${hours}h ${minutes}min`;
     if (hours) return `${hours}h ${minutes}min${seconds % 60 ? ` ${seconds % 60}s` : ""}`;
@@ -83,8 +89,8 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
     return `${seconds}s`;
   };
   const orderLabel = snapshot.order_number.replace(/^OS\s+/i, "");
-  text(`ServiceNow: ${snapshot.servicenow_number ?? "Não informado"}`, 15, true); text(`OS interna: ${orderLabel}`); text(`Status: ${operationalStatusLabel[snapshot.status] ?? snapshot.status}`); if (snapshot.title) text(`Título: ${snapshot.title}`); y -= 8;
-  section("DADOS DO ATENDIMENTO"); text(`Solicitante: ${snapshot.requester_name ?? "Não informado"}`); text(`Departamento: ${snapshot.department_name ?? "Não informado"}`); text(`Cliente: ${snapshot.customer_name ?? "Não informado"}`); text(`Local: ${snapshot.location_name ?? "Não informado"}`); text(`Endereço: ${snapshot.location_address ?? "Não informado"}`); text(`Técnico: ${snapshot.technician_name ?? "Não informado"}`); text(`Validador: ${snapshot.reviewer_name ?? "Não informado"}`); if (snapshot.local_contact_name || snapshot.local_contact_phone) text(`Contato local: ${snapshot.local_contact_name ?? "Não informado"}${snapshot.local_contact_phone ? ` · ${snapshot.local_contact_phone}` : ""}`); y -= 8;
+  text(`ServiceNow: ${displayReportValue(snapshot.servicenow_number)}`, 15, true); text(`OS interna: ${orderLabel}`); text(`Status: ${displayReportValue(operationalStatusLabel[snapshot.status] ?? snapshot.status)}`); if (snapshot.title) text(`Título: ${snapshot.title}`); y -= 8;
+  section("DADOS DO ATENDIMENTO"); text(`Solicitante: ${displayReportValue(snapshot.requester_name)}`); text(`Departamento: ${displayReportValue(snapshot.department_name)}`); text(`Cliente: ${displayReportValue(snapshot.customer_name)}`); text(`Local: ${displayReportValue(snapshot.location_name)}`); text(`Endereço: ${displayReportValue(snapshot.location_address)}`); text(`Técnico: ${displayReportValue(snapshot.technician_name)}`); text(`Validador: ${displayReportValue(snapshot.reviewer_name)}`); if (snapshot.local_contact_name || snapshot.local_contact_phone) text(`Contato local: ${displayReportValue(snapshot.local_contact_name)}${snapshot.local_contact_phone ? ` · ${snapshot.local_contact_phone}` : ""}`); y -= 8;
   section("LINHA DO TEMPO");
   text(`Aceite: ${dateTime(snapshot.accepted_at)}`); text(`Início do deslocamento: ${dateTime(snapshot.travel_started_at)}`); text(`Agendamento previsto: ${dateTime(snapshot.scheduled_at)}`); text(`Check-in: ${dateTime(snapshot.checked_in_at)}`); text(`Início do serviço: ${dateTime(snapshot.service_started_at)}`); text(`Checkout: ${dateTime(snapshot.checked_out_at)}`);
   if (snapshot.validation_submitted_at) text(`Encaminhamento para validação: ${dateTime(snapshot.validation_submitted_at)}`);
@@ -101,20 +107,20 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   section("DESLOCAMENTO E LOCALIZAÇÃO");
   const origin = locationLabel(snapshot.travel_location);
   const destination = locationLabel(snapshot.check_in_location, snapshot.location_address);
-  if (origin) text(`Endereço de origem: ${origin}`);
+  text(`Endereço de origem: ${displayReportValue(origin)}`);
   text(`Início do deslocamento: ${dateTime(snapshot.travel_started_at)}`);
-  if (destination) text(`Endereço de destino: ${destination}`);
+  text(`Endereço de destino: ${displayReportValue(destination)}`);
   text(`Check-in no polo: ${dateTime(snapshot.checked_in_at)}`);
   const formatKm = (value: number | null | undefined) => value == null ? null : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} km`;
-  if (formatKm(snapshot.distance_one_way_km)) text(`Distância rodoviária de ida: ${formatKm(snapshot.distance_one_way_km)}`);
-  if (formatKm(snapshot.estimated_return_km)) text(`Distância estimada de retorno: ${formatKm(snapshot.estimated_return_km)}`);
-  if (formatKm(snapshot.estimated_total_km)) {
+  text(`Distância rodoviária de ida: ${displayReportValue(formatKm(snapshot.distance_one_way_km))}`);
+  text(`Distância estimada de retorno: ${displayReportValue(formatKm(snapshot.estimated_return_km))}`);
+  if (snapshot.estimated_total_km != null) {
     const exceedsLimit = (snapshot.estimated_total_km ?? 0) > 50;
-    text(`Distância total estimada: ${formatKm(snapshot.estimated_total_km)}`, 9, exceedsLimit, exceedsLimit ? rgb(0.75, 0.05, 0.05) : rgb(0.12, 0.15, 0.2));
+    text(`Distância total estimada: ${displayReportValue(formatKm(snapshot.estimated_total_km))}`, 9, exceedsLimit, exceedsLimit ? rgb(0.75, 0.05, 0.05) : rgb(0.12, 0.15, 0.2));
     if (exceedsLimit) text("DISTÂNCIA SUPERIOR A 50 KM", 9, true, rgb(0.75, 0.05, 0.05));
   }
   y -= 8;
-  section("RELATO TÉCNICO"); text(snapshot.execution_report ?? "Não informado"); y -= 8;
+  section("RELATO TÉCNICO"); text(displayReportValue(snapshot.execution_report)); y -= 8;
   section("COMPOSIÇÃO LPU / PRECIFICAÇÃO");
   const contentWidth = width - (2 * margin);
   const tableColumns = [
