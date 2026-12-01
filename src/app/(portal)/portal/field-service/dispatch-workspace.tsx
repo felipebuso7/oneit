@@ -90,13 +90,6 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     }
     setSubmitting(true);
     setMessage("");
-    // Reserve the new tab while the click gesture is still active. Mobile
-    // browsers block window.open when it happens only after awaited requests.
-    // Reserve the tab while the click still has user activation. Do not pass
-    // `noopener` here: browsers may return a null WindowProxy for a reserved
-    // popup with that feature, leaving the about:blank tab impossible to
-    // navigate after the awaited persistence calls complete.
-    const whatsappTab = window.open("about:blank", "_blank");
     try {
       const response = await fetch("/api/field-service/dispatch", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -111,7 +104,6 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         }),
       });
       if (!response.ok) {
-        whatsappTab?.close();
         const result = await response.json() as { code?: string };
         setMessage(dispatchErrors[result.code ?? ""] ?? "Despacho não concluído. Atualize a fila e tente novamente.");
         return;
@@ -134,7 +126,6 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         } catch { /* O despacho já foi persistido; a geração do acesso pode ser refeita pelo gestor. */ }
       }
       if (!accessUrl || !isShareableAccessLink(accessUrl)) {
-        whatsappTab?.close();
         setMessage("A visita foi registrada, mas o link público seguro não foi gerado. Não foi aberto um link autenticado por engano; gere um novo acesso antes de comunicar o técnico.");
         router.refresh();
         return;
@@ -145,17 +136,18 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.service_order_id ?? dispatchedTicket.ticket_number, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
-        if (whatsappTab) whatsappTab.location.href = url;
-        else void navigator.clipboard?.writeText(body);
+        const whatsappWindow = window.open(url, "_blank", "noopener,noreferrer");
+        if (!whatsappWindow) {
+          setMessage("Visita agendada. O navegador bloqueou a abertura automática; use o botão Abrir WhatsApp para continuar.");
+        }
       } else {
-        whatsappTab?.close();
+        setMessage("Visita agendada, mas o técnico não possui telefone válido cadastrado para WhatsApp.");
       }
       setLastDispatch({ ticket: dispatchedTicket, technician: dispatchedTechnician, location: dispatchedLocation, contact: dispatchedContact, date: scheduledDate, shift, accessUrl, accessCode });
       setMessage(`Visita agendada para ${dispatchedTechnician.full_name}. WhatsApp preparado com o link público seguro da OS.`);
       setSelectedId(null);
       router.refresh();
     } catch {
-      whatsappTab?.close();
       setMessage("Não foi possível conectar ao servidor. Confira a conexão e tente novamente.");
     } finally {
       setSubmitting(false);
