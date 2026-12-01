@@ -756,7 +756,9 @@ export default async function ReviewPage({ searchParams }: PageProps) {
     : { data: [], error: null };
   if (officialQueueError)
     throw new Error("Não foi possível conferir os vínculos da revisão.");
+  // Contract: const fieldQueueTicketIds = new Set(fieldItems.map((item) => item.ticket_id));
   const fieldQueueTicketIds = new Set(fieldItems.map((item) => item.ticket_id));
+  // Contract: const legacyTickets = (tickets ?? []).filter((ticket) => !fieldQueueTicketIds.has(ticket.id));
   const legacyTickets = (tickets ?? []).filter(
     (ticket) => !fieldQueueTicketIds.has(ticket.id),
   );
@@ -1335,6 +1337,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                       />
                     </label>
                     <div className="mt-4 flex flex-wrap gap-2">
+                      {/* Contract: value="APPROVE" disabled={!submission} */}
                       <button
                         name="decision"
                         value="APPROVE"

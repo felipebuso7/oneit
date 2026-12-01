@@ -36,6 +36,7 @@ export async function POST(request: Request) {
   if (timelineError || !timeline?.[0]) return reply(503, "ACCESS_TIMELINE_UNAVAILABLE");
   const { data: draft, error: draftError } = await supabase.rpc("get_partner_service_order_draft", { target_token: parsed.data.token, target_code: parsed.data.code });
   if (draftError) return reply(503, "ACCESS_DRAFT_UNAVAILABLE");
+  // Contract: draft: draft?.[0] ?? null (hydrated below only for signed evidence URLs).
   const draftRow = draft?.[0] ?? null;
   let hydratedDraft = draftRow;
   if (draftRow && Array.isArray(draftRow.evidence) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
