@@ -80,7 +80,11 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
 
   async function dispatch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selected || !technicianId || !selectedTechnician || !locationId || !scheduledDate || !shift) return;
+    if (!selected) { setMessage("Selecione um chamado na fila antes de agendar."); return; }
+    if (!selectedTechnician || !technicianId) { setMessage("Selecione um técnico ativo para continuar."); return; }
+    if (!locationId) { setMessage("O chamado não possui um polo/localidade válido. Corrija o local antes de agendar."); return; }
+    if (!scheduledDate) { setMessage("Informe a data agendada."); return; }
+    if (!shift || !shiftWindows[shift]) { setMessage("Informe o período do atendimento."); return; }
     const shiftWindow = shiftWindows[shift];
     const plannedStartAt = new Date(`${scheduledDate}T${String(shiftWindow.start).padStart(2, "0")}:00`);
     const plannedEndAt = new Date(`${scheduledDate}T${String(shiftWindow.end).padStart(2, "0")}:00`);
@@ -105,7 +109,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       });
       if (!response.ok) {
         const result = await response.json() as { code?: string };
-        setMessage(dispatchErrors[result.code ?? ""] ?? "Despacho não concluído. Atualize a fila e tente novamente.");
+        setMessage(dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}). Atualize a fila e tente novamente.`);
         return;
       }
       const result = await response.json() as { dispatch?: { service_order_id?: string } };
@@ -232,7 +236,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           {selectedTechnician ? <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><strong className="text-slate-800">Agenda conhecida de {selectedTechnician.full_name}</strong>{nextOrders.length ? <ul className="mt-2 space-y-1">{nextOrders.slice(0, 5).map((order) => <li key={order.id}>{new Date(order.scheduled_at!).toLocaleString("pt-BR")} · {order.order_number}</li>)}</ul> : <p className="mt-1">Nenhuma OS ativa agendada nesta lista.</p>}<p className="mt-2">A disponibilidade final e o conflito de horário são verificados no despacho.</p><p className="mt-3 font-medium text-slate-700">WhatsApp do técnico: {selectedTechnician.mobile || selectedTechnician.phone || "não cadastrado"}</p></div> : null}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1"><label className="block text-sm font-medium">Data agendada<input required type="date" value={scheduledDate} onChange={(event) => setScheduledDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label><label className="block text-sm font-medium">Horário<select required value={shift} onChange={(event) => setShift(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2"><option value="">Selecione o período</option>{Object.entries(shiftWindows).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label></div>
           <p className="text-xs text-slate-500">A agenda registra a janela do período escolhido e valida conflitos automaticamente.</p>
-          <button disabled={submitting || !selectedTechnician || !scheduledDate || !shift} className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 hover:shadow-md disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">{submitting ? "Agendando…" : "Agendar visita e encaminhar por WhatsApp"}</button>
+          <button type="submit" disabled={submitting} className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 hover:shadow-md disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">{submitting ? "Agendando…" : "Agendar visita e encaminhar por WhatsApp"}</button>
         </form>}
       </aside>
     </div>
