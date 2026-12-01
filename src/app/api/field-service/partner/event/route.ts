@@ -20,6 +20,11 @@ function reply(status: number, code: string) {
   return Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+function safeRpcCode(message: string, providerCode?: string | null) {
+  const value = `${message} ${providerCode ?? ""}`;
+  return value.match(/PARTNER_[A-Z0-9_]+|FIELD_[A-Z0-9_]+|PGRST\d{3}|235\d{2}/)?.[0] ?? null;
+}
+
 function correlationId(request: Request) {
   return request.headers.get("x-request-id")?.slice(0, 80) || crypto.randomUUID();
 }
@@ -84,7 +89,10 @@ export async function POST(request: Request) {
     }
     if (message.includes("REPORT_INVALID") || message.includes("EVIDENCE_INVALID") || message.includes("EVIDENCE_REQUIRED") || message.includes("SIGNATURE_INVALID") || message.includes("SIGNATURE_REQUIRED") || message.includes("SUBMISSION_REQUIRED")) return reply(422, "EVENT_DATA_INVALID");
     const mapped = mapRpcError(`${message} ${error.code ?? ""}`);
-    return reply(mapped.status, mapped.code);
+    // Keep the public response non-sensitive, but include a stable database
+    // code so field support can identify the failing constraint/transition.
+    const diagnosticCode = safeRpcCode(message, error.code);
+    return reply(mapped.status, diagnosticCode ? `${mapped.code}:${diagnosticCode}` : mapped.code);
   }
   if (parsed.data.event === "CHECK_IN") {
     const { data: points } = await supabase.rpc("get_partner_route_points", { target_token: parsed.data.token, target_code: parsed.data.code });
