@@ -15,6 +15,22 @@ type StepTimes = { travel?: string; arrival?: string; checkout?: string };
 
 type GpsLocation = { latitude: number; longitude: number; accuracy: number };
 
+// O técnico informa somente o que foi utilizado. Preços pertencem à etapa de
+// conferência/precificação do gestor e nunca devem poluir o atendimento em campo.
+function technicianMaterialLabel(item: CatalogMaterial) {
+  const value = `${item.code} ${item.name}`.toLocaleLowerCase("pt-BR");
+  if (value.includes("patchcord") || value.includes("patch cord")) return "PatchCord";
+  if (value.includes("cabo de rede") || value.includes("cabo_rede")) return "Cabo de rede";
+  if (value.includes("rj-45") || value.includes("rj45")) return "RJ-45";
+  return item.name;
+}
+
+function technicianMaterialUnit(item: CatalogMaterial) {
+  const label = technicianMaterialLabel(item);
+  if (label === "Cabo de rede") return "m";
+  return "unidade";
+}
+
 const MAX_UPLOAD_BYTES = 3.5 * 1024 * 1024;
 
 async function compressEvidence(file: File): Promise<File> {
@@ -95,6 +111,9 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
   });
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
+  const technicianCatalog = materialCatalog
+    .filter((item) => ["RJ-45", "Cabo de rede", "PatchCord"].includes(technicianMaterialLabel(item)))
+    .map((item) => ({ ...item, name: technicianMaterialLabel(item), unit: technicianMaterialUnit(item) }));
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -217,7 +236,7 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
   const clear = () => { const item = canvas.current; const context = item?.getContext("2d"); if (item && context) context.clearRect(0, 0, item.width, item.height); setSignatureReady(false); setSignature(""); };
   const confirmSignature = () => { if (!name.trim()) return setNotice("Informe o nome do responsável pelo aceite."); if (!signatureReady || !canvas.current) return setNotice("Desenhe a assinatura antes de confirmar."); setSignature(canvas.current.toDataURL("image/png")); setSignatureOpen(false); setNotice("Assinatura confirmada e pronta para o RTO."); };
   const addUsedMaterial = () => {
-    const item = materialCatalog.find((material) => material.id === selectedMaterialId);
+    const item = technicianCatalog.find((material) => material.id === selectedMaterialId);
     const quantity = Number(materialQuantity.replace(",", "."));
     if (!item || !Number.isFinite(quantity) || quantity <= 0 || quantity > 100000 || Math.abs(quantity * 1000 - Math.round(quantity * 1000)) > 0.000001) {
       setNotice("Selecione um material e informe uma quantidade válida com até 3 casas decimais.");
@@ -301,21 +320,21 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
             <label className="text-xs font-medium text-slate-700">Material
               <select value={selectedMaterialId} onChange={(input) => setSelectedMaterialId(input.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm">
                 <option value="">Selecione</option>
-                {materialCatalog.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.unit}) · R$ {item.unitPrice.toFixed(2).replace(".", ",")}</option>)}
+                {technicianCatalog.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
             <label className="text-xs font-medium text-slate-700">Quantidade
-              <input value={materialQuantity} onChange={(input) => setMaterialQuantity(input.target.value)} type="number" min="0.001" max="100000" step="0.001" inputMode="decimal" className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-2 text-sm" />
+              <div className="mt-1 flex items-center gap-2"><input value={materialQuantity} onChange={(input) => setMaterialQuantity(input.target.value)} type="number" min="0.001" max="100000" step="0.001" inputMode="decimal" className="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm" /><span className="min-w-14 text-sm text-slate-600">{technicianCatalog.find((item) => item.id === selectedMaterialId)?.unit ?? "unidade"}</span></div>
             </label>
           </div>
           <button type="button" onClick={addUsedMaterial} disabled={!selectedMaterialId || usedMaterials.length >= 30} className="mt-2 rounded-lg border border-cyan-800 px-3 py-2 text-sm font-semibold text-cyan-900 disabled:opacity-50">Adicionar material</button>
           {usedMaterials.length ? <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200">
             {usedMaterials.map((item) => <li key={item.lpuItemId} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-              <span>{item.name} · <strong>{item.quantity} {item.unit}</strong> · R$ {(item.quantity * item.unitPrice).toFixed(2).replace(".", ",")}</span>
+              <span>{item.name} · <strong>{item.quantity} {item.unit}</strong></span>
               <button type="button" onClick={() => setUsedMaterials((current) => current.filter((material) => material.lpuItemId !== item.lpuItemId))} aria-label={`Remover ${item.name}`} className="text-xs font-semibold text-red-700">Remover</button>
             </li>)}
           </ul> : <p className="mt-3 text-xs text-slate-500">Nenhum material utilizado.</p>}
-          {!materialCatalog.length && <p className="mt-2 text-xs text-amber-800">Não há materiais vigentes na LPU desta organização. Solicite o cadastro ao gestor.</p>}
+          {!technicianCatalog.length && <p className="mt-2 text-xs text-amber-800">Não há RJ-45, cabo de rede ou PatchCord vigentes na LPU desta organização. Solicite o cadastro ao gestor.</p>}
         </> : materialsError ? <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <p className="text-xs text-amber-900">Não foi possível carregar os materiais. O lançamento é opcional; você pode salvar o atendimento sem materiais e o gestor poderá complementar depois.</p>
           {materialsErrorCode ? <p className="mt-1 text-[11px] font-mono text-amber-800">Código: {materialsErrorCode}</p> : null}
