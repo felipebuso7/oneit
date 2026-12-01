@@ -3,6 +3,7 @@ import { readLimitedBody } from "@/lib/http/limited-body";
 import { z } from "zod";
 import { calculateRoadDistance } from "@/lib/geo/road-routing";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { reverseGeocode } from "@/lib/geo/reverse-geocode";
 
 const inputSchema = z.object({
   token: z.string().min(32).max(128),
@@ -100,6 +101,18 @@ export async function POST(request: Request) {
         }
       }
     }
+  }
+  if (parsed.data.location && ["TRAVEL_STARTED", "CHECK_IN", "CHECK_OUT"].includes(parsed.data.event)) {
+    try {
+      const contextResult = await supabase.rpc("get_partner_service_order_context", { target_token: parsed.data.token, target_code: parsed.data.code });
+      const serviceOrderId = (contextResult.data?.[0] as { service_order_id?: string } | undefined)?.service_order_id;
+      if (serviceOrderId) {
+        const address = await reverseGeocode(parsed.data.location.latitude, parsed.data.location.longitude);
+        const admin = createAdminClient();
+        const { data: eventRow } = await admin.from("service_order_location_events").select("id").eq("service_order_id", serviceOrderId).eq("event_type", parsed.data.event).order("received_at", { ascending: false }).limit(1).maybeSingle();
+        if (eventRow?.id) await admin.from("service_order_location_events").update({ address_data: address?.address ?? null, address_provider: address?.provider ?? null, address_status: address ? "RESOLVED" : "UNAVAILABLE" }).eq("id", eventRow.id);
+      }
+    } catch (error) { console.error("field_service_reverse_geocode_failed", { requestId, error: error instanceof Error ? error.message : "unknown" }); }
   }
   return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }
