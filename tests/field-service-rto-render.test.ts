@@ -58,4 +58,16 @@ describe("RTO Field Service", () => {
     expect(source).not.toContain("Fechamento do chamado:");
     expect(source).toContain("Tempo de deslocamento (início do deslocamento - chegada)");
   });
+
+  it("mantém ida, retorno e somatória quando a revisão aprovada fornece distâncias", async () => {
+    const snapshot = fieldServiceRtoSnapshotSchema.parse({
+      service_order_id: "00000000-0000-4000-8000-000000000001", ticket_id: "00000000-0000-4000-8000-000000000002", order_number: "OS-005", status: "VALIDATED",
+      distance_one_way_km: 5.3, estimated_return_km: 5.3, estimated_total_km: 10.6,
+    });
+    expect(snapshot.distance_one_way_km).toBe(5.3);
+    expect(snapshot.estimated_return_km).toBe(5.3);
+    expect(snapshot.estimated_total_km).toBe(10.6);
+    expect((await import("node:fs/promises")).readFile("src/domain/reports/pdf.ts", "utf8")).resolves.toContain("SOMATÓRIA DA DISTÂNCIA PERCORRIDA");
+    expect((await renderFieldServiceRtoPdf(snapshot)).byteLength).toBeGreaterThan(0);
+  });
 });

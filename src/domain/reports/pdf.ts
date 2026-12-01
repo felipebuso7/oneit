@@ -116,7 +116,7 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   text(`Distância estimada de retorno: ${displayReportValue(formatKm(snapshot.estimated_return_km))}`);
   if (snapshot.estimated_total_km != null) {
     const exceedsLimit = (snapshot.estimated_total_km ?? 0) > 50;
-    text(`Distância total estimada: ${displayReportValue(formatKm(snapshot.estimated_total_km))}`, 9, exceedsLimit, exceedsLimit ? rgb(0.75, 0.05, 0.05) : rgb(0.12, 0.15, 0.2));
+    text(`SOMATÓRIA DA DISTÂNCIA PERCORRIDA: ${displayReportValue(formatKm(snapshot.estimated_total_km))}`, 9, true, exceedsLimit ? rgb(0.75, 0.05, 0.05) : rgb(0.12, 0.15, 0.2));
     if (exceedsLimit) text("DISTÂNCIA SUPERIOR A 50 KM", 9, true, rgb(0.75, 0.05, 0.05));
   }
   y -= 8;
