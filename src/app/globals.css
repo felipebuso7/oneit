@@ -196,6 +196,10 @@ body {
 .oneit-panel { border: 1px solid var(--oneit-border-subtle); border-radius: var(--oneit-radius-panel); background: var(--oneit-surface); box-shadow: var(--oneit-shadow-panel); }
 .oneit-meta { color: var(--oneit-text-muted); font-size: var(--oneit-text-sm); }
 .oneit-numeric { font-variant-numeric: tabular-nums; }
+.oneit-field { display: grid; gap: var(--oneit-space-2); }
+.oneit-field__label { color: var(--oneit-text-primary); font-size: var(--oneit-text-md); font-weight: 600; line-height: 1.35; }
+.oneit-field__hint { color: var(--oneit-text-muted); font-size: var(--oneit-text-sm); }
+.oneit-field__error { color: var(--oneit-danger); font-size: var(--oneit-text-sm); }
 
 [data-oneit-data-table] {
   table-layout: fixed;
