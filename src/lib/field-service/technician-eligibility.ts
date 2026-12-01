@@ -33,7 +33,7 @@ export function withMissingOperationalMappings(
   );
   const recovered = operational
     .filter((technician) => technician.active && !knownKeys.has(`${technician.organization_id}:${technician.id}`))
-    .map((technician) => ({ organization_id: technician.organization_id, operational_technician_id: technician.id, active: true, technician_type: "internal" }));
+    .map((technician) => ({ organization_id: technician.organization_id, operational_technician_id: technician.id, active: true }));
   return [...mappings, ...recovered];
 }
 

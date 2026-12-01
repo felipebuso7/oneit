@@ -35,7 +35,7 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
       ? supabase.from("organization_units").select("name").eq("id", ticketContext.department_unit_id).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
-  const { data: locationEvents } = await supabase.from("service_order_location_events").select("event_type,latitude,longitude,accuracy_m,captured_at,address_data,address_status").eq("service_order_id", report.service_order_id).in("event_type", ["TRAVEL_STARTED", "CHECK_IN", "CHECK_OUT"]).eq("capture_status", "CAPTURED").order("received_at", { ascending: true });
+  const { data: locationEvents } = await supabase.from("service_order_location_events").select("event_type,latitude,longitude,accuracy_m,captured_at,address_data,address_status").eq("service_order_id", report.service_order_id).eq("capture_status", "CAPTURED");
   const eventLocation = (eventType: string) => {
     const event = (locationEvents ?? []).filter((item) => item.event_type === eventType).at(-1);
     if (!event) return null;

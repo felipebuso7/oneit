@@ -14,6 +14,7 @@ function returnToReview(formData: FormData, href: string): never {
 import { requireUser } from "@/lib/auth/current-user";
 import { reviewSchema } from "@/lib/validation/completion";
 import { storeFieldServiceRtoPdf } from "@/lib/reports/store-field-service-rto";
+import { parseDistanceKm } from "@/lib/field-service/travel-validation";
 
 function reviewMessage(message: string | undefined): string {
   if (message?.includes("FIELD_REVIEW_LPU_REQUIRED")) return "Selecione ao menos um item da LPU e salve a precificação antes de aprovar a OS.";
@@ -66,6 +67,26 @@ export async function reviewFieldServiceOrder(formData: FormData) {
   if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(reviewMessage(error.message))}`);
   revalidatePath("/portal/review"); revalidatePath("/portal/service-orders"); revalidatePath("/portal/field-service"); revalidatePath("/portal/tickets");
   returnToReview(formData, "/portal/review?message=Validação+da+OS+registrada.");
+}
+
+export async function saveFieldServiceTravelReview(formData: FormData) {
+  const orderId = String(formData.get("serviceOrderId") ?? "");
+  const originAddress = String(formData.get("originAddress") ?? "").trim();
+  const destinationAddress = String(formData.get("destinationAddress") ?? "").trim();
+  const oneWayKm = parseDistanceKm(formData.get("oneWayKm"));
+  const routeStatus = String(formData.get("routeStatus") ?? "PENDING");
+  const routeSource = String(formData.get("routeSource") ?? "MANUAL_ENTRY");
+  const manualReason = String(formData.get("manualReason") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(orderId) || oneWayKm === null || !originAddress || !destinationAddress || (routeStatus === "MANUALLY_CONFIRMED" && manualReason.length < 3)) {
+    returnToReview(formData, "/portal/review?message=Preencha origem, destino, distância e justificativa manual quando aplicável.");
+  }
+  const { supabase, user } = await requireUser();
+  const { data: order } = await supabase.from("service_orders").select("id,organization_id").eq("id", orderId).maybeSingle();
+  if (!order) returnToReview(formData, "/portal/review?message=OS não encontrada ou sem permissão.");
+  const { error } = await supabase.from("service_order_travel_reviews").upsert({ service_order_id: orderId, organization_id: order.organization_id, origin_address: originAddress, destination_address: destinationAddress, travel_started_at: formData.get("travelStartedAt") || null, checked_in_at: formData.get("checkedInAt") || null, one_way_km: oneWayKm, return_km: oneWayKm, total_km: oneWayKm * 2, route_status: routeStatus, route_source: routeSource, manual_reason: manualReason || null, manual_confirmed_by: routeStatus === "MANUALLY_CONFIRMED" ? user.id : null, manual_confirmed_at: routeStatus === "MANUALLY_CONFIRMED" ? new Date().toISOString() : null, updated_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "service_order_id" });
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent("Não foi possível salvar o deslocamento: " + error.message.slice(0, 120))}`);
+  revalidatePath("/portal/review");
+  returnToReview(formData, "/portal/review?message=Deslocamento salvo como rascunho.");
 }
 
 export async function addFieldServiceOrderLpuLine(formData: FormData) {

@@ -22,6 +22,7 @@ import {
   reviewFieldServiceOrder,
   reviewTicket,
 } from "./actions";
+import { TravelReviewEditor } from "@/components/field-service/travel-review-editor";
 import { OneitEmptyState, OneitPageHeader } from "@/components/oneit";
 
 type PageProps = {
@@ -99,6 +100,7 @@ type ReviewLocationEvent = {
   longitude: number | null;
   accuracy_m: number | null;
   capture_status: string;
+  address_data?: Record<string, unknown> | null;
 };
 type ReviewTravelMetric = {
   service_order_id: string;
@@ -479,7 +481,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
         supabase
           .from("service_order_location_events")
           .select(
-            "service_order_id,event_type,captured_at,latitude,longitude,accuracy_m,capture_status",
+            "service_order_id,event_type,captured_at,latitude,longitude,accuracy_m,capture_status,address_data",
           )
           .in("service_order_id", fieldOrderIds)
           .order("captured_at", { ascending: true }),
@@ -1135,6 +1137,15 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                         </dd>
                       </div>
                     </div>
+                    <TravelReviewEditor
+                      orderId={item.service_order_id}
+                      originAddress={travel?.address_data && typeof travel.address_data === "object" ? String((travel.address_data as Record<string, unknown>).formatted ?? "") : ""}
+                      destinationAddress={location ? `${location.street ?? ""} ${location.street_number ?? ""} · ${location.city}`.replace(/\s+/g, " ").trim() : ""}
+                      travelStartedAt={travel?.captured_at}
+                      checkedInAt={arrival?.captured_at}
+                      oneWayKm={metric?.road_distance_m == null ? null : metric.road_distance_m / 1000}
+                      routeStatus={metric?.status === "CALCULATED" ? "CALCULATED" : "PENDING"}
+                    />
                   </div>
                   <div className="grid gap-4 px-5 py-5 text-sm md:grid-cols-2 sm:px-6">
                     <section className="rounded-xl border border-slate-200 p-4">
