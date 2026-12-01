@@ -30,6 +30,7 @@ export async function POST(request: Request) {
   }
   const { data: progress, error: progressError } = await supabase.rpc("get_partner_access_progress", { target_token: parsed.data.token, target_code: parsed.data.code });
   if (progressError || !progress?.[0]) return reply(503, "ACCESS_PROGRESS_UNAVAILABLE");
+  if (["COMPLETED", "VALIDATED", "CANCELLED"].includes(String(data[0].status))) return reply(410, "ACCESS_CLOSED");
   const { data: timeline, error: timelineError } = await supabase.rpc("get_partner_service_order_timeline", { target_token: parsed.data.token, target_code: parsed.data.code });
   if (timelineError || !timeline?.[0]) return reply(503, "ACCESS_TIMELINE_UNAVAILABLE");
   const { data: draft, error: draftError } = await supabase.rpc("get_partner_service_order_draft", { target_token: parsed.data.token, target_code: parsed.data.code });
