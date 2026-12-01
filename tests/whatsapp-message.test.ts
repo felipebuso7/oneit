@@ -9,7 +9,7 @@ describe("mensagem centralizada de WhatsApp", () => {
     expect(message).toContain("Técnico João");
     expect(message).toContain("OS: OS-1");
     expect(message).toContain("Cliente Águas");
-    expect(message).toContain("Abrir atendimento:");
+    expect(message).toContain("*ABRIR ATENDIMENTO*");
     expect(message).not.toContain("R$");
   });
 
