@@ -139,8 +139,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       const recipient = whatsappRecipient(dispatchedTechnician.phone || dispatchedTechnician.mobile || "");
       if (recipient) {
         const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-        const waze = dispatchedLocation ? `https://waze.com/ul?q=${encodeURIComponent(`${dispatchedLocation.street ?? ""} ${dispatchedLocation.street_number ?? ""}, ${dispatchedLocation.city}, ${dispatchedLocation.state_code ?? "SP"}`)}` : "";
-        const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.service_order_id ?? dispatchedTicket.ticket_number, address: `${address}${waze ? ` · Rota: ${waze}` : ""}`, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
+        const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.service_order_id ?? dispatchedTicket.ticket_number, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
         if (whatsappTab) whatsappTab.location.href = url;
@@ -171,7 +170,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       return;
     }
     const address = lastDispatch.location ? `${lastDispatch.location.name} · ${[lastDispatch.location.street, lastDispatch.location.street_number, lastDispatch.location.complement, lastDispatch.location.district, lastDispatch.location.postal_code, lastDispatch.location.city, lastDispatch.location.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-    const body = [`ONEIT · ORDEM DE SERVIÇO ${lastDispatch.ticket.ticket_number}`, "", "📍 ONDE IR", address, "", "📅 AGENDAMENTO", `${new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · ${shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}`, "", "🔧 SERVIÇO A EXECUTAR", lastDispatch.ticket.title, "", "🔗 ABRIR OS NO ONEIT", lastDispatch.accessUrl, "Mensagem atualizada pelo OneIT. Confirme o envio no WhatsApp."].join("\n");
+    const body = buildWhatsAppMessage({ technicianName: lastDispatch.technician.full_name, ticketNumber: lastDispatch.ticket.ticket_number, orderNumber: lastDispatch.ticket.ticket_number, address, scheduledAt: `${lastDispatch.date}T${String(shiftWindows[lastDispatch.shift]?.start ?? 8).padStart(2, "0")}:00:00-03:00`, description: lastDispatch.ticket.title, accessUrl: lastDispatch.accessUrl });
     const opened = window.open(`https://wa.me/${phone}?text=${encodeURIComponent(body)}`, "_blank", "noopener,noreferrer");
     if (!opened) void navigator.clipboard?.writeText(body);
     setMessage("Reenvio preparado com os dados atuais do técnico e do agendamento.");

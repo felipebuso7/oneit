@@ -24,7 +24,7 @@ export function buildWhatsAppMessage(input: WhatsAppMessageInput): string {
     "",
     `Serviço: ${input.description}`,
     "",
-    `Abrir atendimento: ${input.accessUrl}`,
+    `*ABRIR ATENDIMENTO*\n${input.accessUrl}`,
     "Mensagem preparada pelo OneIT. Confirme o envio diretamente no WhatsApp.",
   ].join("\n");
 }
