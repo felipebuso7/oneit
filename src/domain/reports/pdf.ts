@@ -62,7 +62,7 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   };
   header();
   const ensureSpace = (required: number) => { if (y < 62 + required) { page = document.addPage([width, height]); y = height - 116; header(); } };
-  const text = (value: string, size = 9, strong = false) => { ensureSpace(size + 8); page.drawText(safeText(value).slice(0, 140), { x: margin, y, size, font: strong ? bold : font, color: rgb(0.12, 0.15, 0.2) }); y -= size + 6; };
+  const text = (value: string, size = 9, strong = false, color = rgb(0.12, 0.15, 0.2)) => { ensureSpace(size + 8); page.drawText(safeText(value).slice(0, 140), { x: margin, y, size, font: strong ? bold : font, color }); y -= size + 6; };
   const section = (value: string) => { ensureSpace(30); page.drawRectangle({ x: margin, y: y - 6, width: width - (2 * margin), height: 22, color: rgb(0.02, 0.17, 0.35) }); page.drawText(safeText(value), { x: margin + 8, y, size: 10, font: bold, color: rgb(1, 1, 1) }); y -= 32; };
   const money = (value: number) => `R$ ${value.toFixed(2).replace(".", ",")}`;
   const dateTime = (value: string | null | undefined) => {
@@ -101,14 +101,18 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   section("DESLOCAMENTO E LOCALIZAÇÃO");
   const origin = locationLabel(snapshot.travel_location);
   const destination = locationLabel(snapshot.check_in_location, snapshot.location_address);
-  if (origin) text(`Origem: ${origin}`);
+  if (origin) text(`Endereço de origem: ${origin}`);
   text(`Início do deslocamento: ${dateTime(snapshot.travel_started_at)}`);
-  if (destination) text(`Destino/polo: ${destination}`);
+  if (destination) text(`Endereço de destino: ${destination}`);
   text(`Check-in no polo: ${dateTime(snapshot.checked_in_at)}`);
   const formatKm = (value: number | null | undefined) => value == null ? null : `${value.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} km`;
   if (formatKm(snapshot.distance_one_way_km)) text(`Distância rodoviária de ida: ${formatKm(snapshot.distance_one_way_km)}`);
   if (formatKm(snapshot.estimated_return_km)) text(`Distância estimada de retorno: ${formatKm(snapshot.estimated_return_km)}`);
-  if (formatKm(snapshot.estimated_total_km)) text(`Distância total estimada: ${formatKm(snapshot.estimated_total_km)}`);
+  if (formatKm(snapshot.estimated_total_km)) {
+    const exceedsLimit = (snapshot.estimated_total_km ?? 0) > 50;
+    text(`Distância total estimada: ${formatKm(snapshot.estimated_total_km)}`, 9, exceedsLimit, exceedsLimit ? rgb(0.75, 0.05, 0.05) : rgb(0.12, 0.15, 0.2));
+    if (exceedsLimit) text("DISTÂNCIA SUPERIOR A 50 KM", 9, true, rgb(0.75, 0.05, 0.05));
+  }
   y -= 8;
   section("RELATO TÉCNICO"); text(snapshot.execution_report ?? "Não informado"); y -= 8;
   section("COMPOSIÇÃO LPU / PRECIFICAÇÃO");

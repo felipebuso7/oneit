@@ -33,4 +33,16 @@ describe("RTO Field Service", () => {
     const pdf = await renderFieldServiceRtoPdf(snapshot);
     expect(pdf.byteLength).toBeGreaterThan(0);
   });
+
+  it("renderiza o novo bloco com endereços e alerta de distância", async () => {
+    const snapshot = fieldServiceRtoSnapshotSchema.parse({
+      service_order_id: "00000000-0000-4000-8000-000000000001", ticket_id: "00000000-0000-4000-8000-000000000002", order_number: "OS-004", status: "VALIDATED",
+      travel_started_at: "2026-12-01T13:00:00.000Z", checked_in_at: "2026-12-01T13:20:00.000Z",
+      travel_location: { address: "Rua de origem, 10" }, check_in_location: { address: "Polo Sabesp" },
+      distance_one_way_km: 25, estimated_return_km: 25, estimated_total_km: 50,
+    });
+    expect(snapshot.estimated_total_km).toBe(50);
+    const pdf = await renderFieldServiceRtoPdf(snapshot);
+    expect(pdf.byteLength).toBeGreaterThan(0);
+  });
 });
