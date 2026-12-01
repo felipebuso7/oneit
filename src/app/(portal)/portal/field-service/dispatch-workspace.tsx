@@ -8,7 +8,7 @@ import { isShareableAccessLink, whatsappRecipient } from "@/lib/field-service/di
 import { buildWhatsAppMessage, buildWhatsAppUrl } from "@/lib/field-service/whatsapp-message";
 import { ScheduledOrderManagement } from "@/components/field-service/scheduled-order-management";
 
-type Ticket = { id: string; organization_id: string; customer_id: string; location_id: string; ticket_number: string; title: string; priority: number; operational_status: string; opened_at: string };
+type Ticket = { id: string; organization_id: string; customer_id: string; location_id: string; ticket_number: string; title: string; priority: number; operational_status: string; opened_at: string; requester_contact_name?: string | null; requester_contact_phone?: string | null };
 type Order = { id: string; organization_id: string; ticket_id: string; order_number: string; status: string; technician_id: string | null; scheduled_at: string | null };
 type Technician = { id: string; organization_id: string; full_name: string; phone?: string | null; mobile?: string | null; status: string; base_city: string | null; active: boolean };
 type Location = { id: string; organization_id: string; customer_id: string; name: string; street: string | null; street_number: string | null; complement?: string | null; district?: string | null; postal_code?: string | null; city: string; state_code: string | null; active: boolean };
@@ -139,7 +139,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       const recipient = whatsappRecipient(dispatchedTechnician.phone || dispatchedTechnician.mobile || "");
       if (recipient) {
         const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-        const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.service_order_id ?? dispatchedTicket.ticket_number, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
+        const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.service_order_id ?? dispatchedTicket.ticket_number, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
         if (whatsappTab) whatsappTab.location.href = url;
@@ -170,7 +170,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       return;
     }
     const address = lastDispatch.location ? `${lastDispatch.location.name} · ${[lastDispatch.location.street, lastDispatch.location.street_number, lastDispatch.location.complement, lastDispatch.location.district, lastDispatch.location.postal_code, lastDispatch.location.city, lastDispatch.location.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-    const body = buildWhatsAppMessage({ technicianName: lastDispatch.technician.full_name, ticketNumber: lastDispatch.ticket.ticket_number, orderNumber: lastDispatch.ticket.ticket_number, address, scheduledAt: `${lastDispatch.date}T${String(shiftWindows[lastDispatch.shift]?.start ?? 8).padStart(2, "0")}:00:00-03:00`, description: lastDispatch.ticket.title, accessUrl: lastDispatch.accessUrl });
+    const body = buildWhatsAppMessage({ technicianName: lastDispatch.technician.full_name, ticketNumber: lastDispatch.ticket.ticket_number, orderNumber: lastDispatch.ticket.ticket_number, requesterName: lastDispatch.ticket.requester_contact_name, requesterPhone: lastDispatch.ticket.requester_contact_phone, address, scheduledAt: `${lastDispatch.date}T${String(shiftWindows[lastDispatch.shift]?.start ?? 8).padStart(2, "0")}:00:00-03:00`, description: lastDispatch.ticket.title, accessUrl: lastDispatch.accessUrl });
     const opened = window.open(`https://wa.me/${phone}?text=${encodeURIComponent(body)}`, "_blank", "noopener,noreferrer");
     if (!opened) void navigator.clipboard?.writeText(body);
     setMessage("Reenvio preparado com os dados atuais do técnico e do agendamento.");
@@ -190,7 +190,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       if (!response.ok || !payload.access?.token || !payload.access.code) { setMessage("Não foi possível gerar um novo acesso seguro para esta OS. Atualize a fila e tente novamente."); return; }
       const accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(payload.access.token)}&code=${encodeURIComponent(payload.access.code)}`;
       if (!isShareableAccessLink(accessUrl)) { setMessage("O link seguro retornado não é válido para reenvio."); return; }
-      const body = buildWhatsAppMessage({ technicianName: technician.full_name, ticketNumber: ticket.ticket_number, orderNumber: order.order_number, address: location ? `${location.name} · ${[location.street, location.street_number, location.complement, location.district, location.postal_code, location.city, location.state_code].filter(Boolean).join(", ")}` : null, scheduledAt: order.scheduled_at, description: ticket.title, accessUrl });
+      const body = buildWhatsAppMessage({ technicianName: technician.full_name, ticketNumber: ticket.ticket_number, orderNumber: order.order_number, requesterName: ticket.requester_contact_name, requesterPhone: ticket.requester_contact_phone, address: location ? `${location.name} · ${[location.street, location.street_number, location.complement, location.district, location.postal_code, location.city, location.state_code].filter(Boolean).join(", ")}` : null, scheduledAt: order.scheduled_at, description: ticket.title, accessUrl });
       const url = buildWhatsAppUrl(phone, body);
       setWhatsappUrl(url);
       const opened = window.open(url, "_blank", "noopener,noreferrer");

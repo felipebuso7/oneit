@@ -4,6 +4,8 @@ export type WhatsAppMessageInput = {
   orderNumber: string;
   customer?: string | null;
   unit?: string | null;
+  requesterName?: string | null;
+  requesterPhone?: string | null;
   address?: string | null;
   scheduledAt: string;
   description: string;
@@ -19,6 +21,7 @@ export function buildWhatsAppMessage(input: WhatsAppMessageInput): string {
     `OS: ${input.orderNumber}`,
     ...(input.customer ? [`Cliente: ${input.customer}`] : []),
     ...(input.unit ? [`Unidade: ${input.unit}`] : []),
+    ...(input.requesterName || input.requesterPhone ? ["", "SOLICITANTE", `Nome: ${input.requesterName || "Não informado"}`, `Contato: ${input.requesterPhone || "Não informado"}`] : []),
     `Endereço: ${input.address || "Não informado"}`,
     `Agendamento: ${new Date(input.scheduledAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
     "",
