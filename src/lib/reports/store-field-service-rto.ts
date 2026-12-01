@@ -35,7 +35,14 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
       ? supabase.from("organization_units").select("name").eq("id", ticketContext.department_unit_id).maybeSingle()
       : Promise.resolve({ data: null }),
   ]);
-  const reportSnapshot = { ...snapshot.data, reviewer_name: reviewer.full_name.trim(), requester_name: requester?.full_name?.trim() ?? null, department_name: department?.name?.trim() ?? null };
+  const { data: locationEvents } = await supabase.from("service_order_location_events").select("event_type,latitude,longitude,accuracy_m,captured_at,address_data,address_status").eq("service_order_id", report.service_order_id).in("event_type", ["TRAVEL_STARTED", "CHECK_IN", "CHECK_OUT"]).eq("capture_status", "CAPTURED").order("received_at", { ascending: true });
+  const eventLocation = (eventType: string) => {
+    const event = (locationEvents ?? []).filter((item) => item.event_type === eventType).at(-1);
+    if (!event) return null;
+    const address = event.address_data && typeof event.address_data === "object" ? event.address_data as Record<string, unknown> : {};
+    return { latitude: event.latitude, longitude: event.longitude, accuracy: event.accuracy_m, capturedAt: event.captured_at, address: address.address ?? address.formattedAddress ?? address.display_name ?? null, formattedAddress: address.formattedAddress ?? address.display_name ?? address.address ?? null, addressStatus: event.address_status ?? null };
+  };
+  const reportSnapshot = { ...snapshot.data, reviewer_name: reviewer.full_name.trim(), requester_name: requester?.full_name?.trim() ?? null, department_name: department?.name?.trim() ?? null, travel_location: eventLocation("TRAVEL_STARTED"), check_in_location: eventLocation("CHECK_IN") ?? snapshot.data.check_in_location, check_out_location: eventLocation("CHECK_OUT") ?? snapshot.data.check_out_location };
 
   const evidenceStorage = createStorageAdmin("ticket-evidences");
   const evidenceImages: ReportEvidenceImage[] = [];
