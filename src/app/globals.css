@@ -314,6 +314,42 @@ textarea {
 .oneit-page-heading-row > .oneit-page-header { flex: 1 1 auto; }
 .oneit-page-heading-row > :not(.oneit-page-header) { align-self: center; }
 
+/* Unslop pass: shared shell and common surfaces. This intentionally targets
+   existing semantic hooks so routes keep their markup and behavior. */
+.oneit-portal-sidebar,
+.oneit-demo-sidebar {
+  background: var(--oneit-petrol-950) !important;
+  border-right: 1px solid rgb(255 255 255 / 0.10);
+}
+.oneit-portal-sidebar a,
+.oneit-demo-sidebar a,
+.oneit-demo-sidebar button { border-radius: var(--oneit-radius-control); }
+.oneit-portal-sidebar a:hover,
+.oneit-demo-sidebar a:hover,
+.oneit-demo-sidebar button:hover { background: rgb(255 255 255 / 0.08); }
+.oneit-portal-sidebar a[aria-current="page"],
+.oneit-demo-sidebar a[aria-current="page"] { background: rgb(255 255 255 / 0.14); box-shadow: inset 3px 0 0 var(--oneit-accent); }
+.oneit-page-shell { padding-inline: clamp(16px, 3vw, 32px); }
+.oneit-page-shell > :is(section, form, article, div) { min-width: 0; }
+.oneit-filter-bar { border-color: var(--oneit-border-subtle); background: var(--oneit-surface); border-radius: var(--oneit-radius-card); box-shadow: none; }
+.oneit-filter-bar :is(input, select) { min-height: 40px; border-radius: var(--oneit-radius-control); }
+.oneit-card,
+.oneit-state,
+.oneit-bm-panel > :is(form, section),
+[data-oneit-data-table] { border-color: var(--oneit-border-subtle); box-shadow: var(--oneit-shadow-panel); }
+.oneit-card,
+.oneit-state { border-radius: var(--oneit-radius-card); }
+.oneit-state__icon { border-radius: var(--oneit-radius-control); }
+.oneit-btn:hover { transform: none; box-shadow: none; }
+.oneit-btn:focus-visible { box-shadow: var(--oneit-focus-ring-strong); }
+
+@media (max-width: 767px) {
+  .oneit-page-shell { padding-inline: 16px; }
+  .oneit-page-header { border-radius: var(--oneit-radius-card); }
+  .oneit-page-header__actions { width: 100%; }
+  .oneit-page-header__actions > * { flex: 1 1 auto; }
+}
+
 /* Shared layout refinements: preserve the existing information architecture while
    improving rhythm, hierarchy and small-screen action placement. */
 .oneit-page-shell,
