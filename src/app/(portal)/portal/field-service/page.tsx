@@ -23,7 +23,10 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,title,priority,operational_status,administrative_status,opened_at,requester_contact_name,requester_contact_phone")
       .in("organization_id", organizationIds).order("opened_at", { ascending: false }).limit(300),
     supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id,scheduled_at")
-      .in("organization_id", organizationIds).neq("status", "CANCELLED").order("created_at", { ascending: false }).limit(300),
+      // Schedule is the canonical operational ordering and is present in all
+      // deployed service-order schemas; avoid relying on a legacy creation
+      // timestamp that may be absent in older production replicas.
+      .in("organization_id", organizationIds).neq("status", "CANCELLED").order("scheduled_at", { ascending: false, nullsFirst: false }).limit(300),
     supabase.from("technicians").select("id,organization_id,full_name,phone,mobile,status,base_city,active")
       .in("organization_id", organizationIds).eq("active", true).order("full_name").limit(300),
     // Carrega vínculos inativos também: a resolução deve respeitar uma
