@@ -191,7 +191,10 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
     if (!online) { setNotice("Sem conexão. Restabeleça a internet para registrar este evento."); return false; }
     setBusy(true);
     try {
-      const capturedLocation = event === "TRAVEL_STARTED" || event === "CHECK_IN" || event === "CHECK_OUT" ? await captureLocation() : location;
+      // Geolocation is required only for the travel start and arrival events.
+      // Checkout must never request GPS again: it records the completion time
+      // and preserves the previously captured origin/arrival coordinates.
+      const capturedLocation = event === "TRAVEL_STARTED" || event === "CHECK_IN" ? await captureLocation() : null;
       if (capturedLocation) setLocation(capturedLocation);
       const evidenceMetadata = evidence.map((item) => ({ name: item.name, storagePath: item.storagePath, mime: item.mime, size: item.size }));
       const response = await fetch("/api/field-service/partner/event", {
@@ -199,10 +202,10 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
         body: JSON.stringify({ ...apiAccess, event, location: capturedLocation, report: event === "SUBMIT" ? report.trim() : undefined, evidence: event === "SUBMIT" ? evidenceMetadata : undefined, signatureName: name.trim() || undefined, signatureDataUrl: signature || undefined }),
       }).catch(() => null);
       if (!response) {
-        if (event === "SUBMIT") {
+        if (event === "SUBMIT" || event === "CHECK_OUT") {
           const recovery = await fetch("/api/field-service/partner/context", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(apiAccess) }).catch(() => null);
           const payload = await recovery?.json().catch(() => ({})) as { context?: { status?: string } } | undefined;
-          if (recovery?.ok && payload?.context?.status === "IN_SERVICE") return true;
+          if (recovery?.ok && (payload?.context?.status === "IN_SERVICE" || payload?.context?.status === "COMPLETED")) return true;
         }
         setNotice("Não foi possível conectar ao servidor. Confira sua conexão e tente novamente."); return false;
       }
