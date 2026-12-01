@@ -45,7 +45,7 @@ export default async function CollaboratorsPage({ searchParams }: PageProps) {
       .in("organization_id", organizationIds)
       .eq("active", true)
       .order("email"),
-    supabase.from("customer_locations").select("id,organization_id,name,city").in("organization_id", organizationIds).eq("active", true).order("name"),
+    supabase.from("customer_locations").select("id,organization_id,customer_id,name,city").in("organization_id", organizationIds).eq("active", true).order("name"),
     supabase.from("field_service_polos").select("id,organization_id,company_id,name,city,operational_location_id").in("organization_id", organizationIds).eq("active", true).order("name"),
     supabase.from("field_service_companies").select("id,organization_id,legal_name,trade_name").in("organization_id", organizationIds).eq("active", true),
   ]);
@@ -54,9 +54,19 @@ export default async function CollaboratorsPage({ searchParams }: PageProps) {
   const normalizeName = (value: string) => value.trim().toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const polosForForm = (polos ?? []).map((polo) => {
     const company = (fieldCompanies ?? []).find((item) => item.id === polo.company_id);
+    const operationalLocation = locations.find((location) => location.id === polo.operational_location_id);
+    const sameNamedLocation = locations.find((location) => location.organization_id === polo.organization_id && normalizeName(location.name) === normalizeName(polo.name) && (!polo.city || !location.city || normalizeName(location.city) === normalizeName(polo.city)));
     const customer = (customers ?? []).find((item) => item.organization_id === polo.organization_id && company && [company.legal_name, company.trade_name].filter(Boolean).some((name) => normalizeName(name) === normalizeName(item.name)));
-    return { ...polo, customer_id: customer?.id ?? null };
+    return { ...polo, customer_id: operationalLocation?.customer_id ?? sameNamedLocation?.customer_id ?? customer?.id ?? null, operational_location_id: polo.operational_location_id ?? sameNamedLocation?.id ?? null };
   });
+  // Some older polo records were created directly as customer_locations and do not
+  // have a field_service_polos row. Include those locations so the requester form
+  // remains backed by the same operational location used by createCollaborator.
+  const poloLocationIds = new Set(polosForForm.map((polo) => polo.operational_location_id).filter(Boolean));
+  const locationOnlyPolos = locations
+    .filter((location) => !poloLocationIds.has(location.id))
+    .map((location) => ({ id: `location-${location.id}`, organization_id: location.organization_id, name: location.name, city: location.city, customer_id: location.customer_id, operational_location_id: location.id }));
+  const requesterPolos = [...polosForForm, ...locationOnlyPolos];
   const departments = (units ?? []).filter((unit) => unit.unit_type === "DEPARTMENT");
   const filteredCollaborators = (collaborators ?? []).filter((item) => {
     const q = params.q?.trim().toLowerCase();
@@ -82,7 +92,7 @@ export default async function CollaboratorsPage({ searchParams }: PageProps) {
         </p>
       ) : (
         <section className="grid gap-4 xl:grid-cols-3">
-          <NewRequesterForm customers={customers ?? []} departments={departments} polos={polosForForm} collaborators={collaborators ?? []} />
+          <NewRequesterForm customers={customers ?? []} departments={departments} polos={requesterPolos} collaborators={collaborators ?? []} />
 
           <form action={createOrganizationUnit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
             <h2 className="font-semibold text-slate-950">Novo departamento</h2>
