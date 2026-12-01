@@ -268,7 +268,6 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
     if (apiAccess) {
       // Materiais são opcionais. Uma indisponibilidade temporária do catálogo
       // não pode impedir o técnico de registrar o atendimento e liberar o checkout.
-      if (!materialsReady && !materialsError) return setNotice("Aguarde o carregamento dos materiais ou tente novamente.");
       if (materialsError) setNotice("Catálogo indisponível. O atendimento será salvo sem materiais; o gestor poderá complementar depois.");
       setBusy(true);
       try {
@@ -323,13 +322,13 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
         <p className="mt-1 text-xs text-slate-600">Informe as quantidades realmente usadas. O gestor fará a conferência e a precificação pela LPU.</p>
         {!apiAccess ? <p className="mt-3 text-xs text-slate-600">O lançamento de materiais está disponível no atendimento seguro da OS.</p> : materialsReady ? <>
           <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_96px]">
-            <label className="text-sm font-semibold text-slate-800">Material utilizado <span className="font-normal text-rose-700">(obrigatório)</span>
+            <label className="text-sm font-semibold text-slate-800">Material utilizado <span className="font-normal text-slate-500">(opcional)</span>
               <select required value={selectedMaterialId} onChange={(input) => setSelectedMaterialId(input.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
                 <option value="" disabled>Selecione um material</option>
                 {technicianCatalog.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
-            <label className="text-sm font-semibold text-slate-800">Quantidade usada <span className="font-normal text-rose-700">(obrigatório)</span>
+            <label className="text-sm font-semibold text-slate-800">Quantidade usada <span className="font-normal text-slate-500">(opcional)</span>
               <div className="mt-1 flex items-center gap-2"><input aria-label="Quantidade usada" value={materialQuantity} onChange={(input) => setMaterialQuantity(input.target.value)} type="number" min="0.001" max="100000" step="0.001" inputMode="decimal" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-base" /><span className="min-w-20 rounded-md bg-slate-100 px-2 py-2 text-center text-sm font-bold text-slate-800">{technicianCatalog.find((item) => item.id === selectedMaterialId)?.unit ?? "unidade"}</span></div>
             </label>
           </div>
@@ -339,7 +338,7 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
               <span>{item.name} · <strong>{item.quantity} {item.unit}</strong></span>
               <button type="button" onClick={() => setUsedMaterials((current) => current.filter((material) => material.lpuItemId !== item.lpuItemId))} aria-label={`Remover ${item.name}`} className="text-xs font-semibold text-red-700">Remover</button>
             </li>)}
-          </ul> : <p className="mt-3 text-xs text-slate-500">Nenhum material utilizado.</p>}
+          </ul> : <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">Nenhum material utilizado. Caso não tenha utilizado materiais neste atendimento, prossiga normalmente.</p>}
           {!technicianCatalog.length && <p className="mt-2 text-xs text-amber-800">Não há materiais de campo vigentes na LPU desta organização. Solicite o cadastro ao gestor.</p>}
         </> : materialsError ? <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
           <p className="text-xs text-amber-900">Não foi possível carregar os materiais. O lançamento é opcional; você pode salvar o atendimento sem materiais e o gestor poderá complementar depois.</p>

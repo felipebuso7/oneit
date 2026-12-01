@@ -111,7 +111,7 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   };
   drawTableRow(tableColumns.map((column) => column.label), true);
   let total = 0;
-  if (!snapshot.lpu_lines.length) drawTableRow(["Nenhum item LPU lançado", "-", "-", money(0)]);
+  if (!snapshot.lpu_lines.length) drawTableRow(["Nenhum material utilizado neste atendimento", "-", "-", money(0)]);
   for (const line of snapshot.lpu_lines) { total += line.total; drawTableRow([`${line.code} · ${line.description}`, `${line.quantity} ${line.unit}`, money(line.unit_price), money(line.total)]); }
   y -= 5;
   text(`VALOR TOTAL DA OS: ${money(total)}`, 10, true); y -= 8;
@@ -212,7 +212,7 @@ export async function renderTicketPdf(snapshot: ReportSnapshot, evidenceImages: 
   paragraph("Checklist", true);
   snapshot.checklist.forEach((item) => paragraph(`${item.completed ? "Concluído" : "Pendente"}: ${item.label}`));
   paragraph("Materiais utilizados", true);
-  if (!snapshot.materials.length) paragraph(`Sem consumo: ${snapshot.noMaterialReason}`);
+  if (!snapshot.materials.length) paragraph("Não houve utilização de materiais neste atendimento.");
   snapshot.materials.forEach((item) => paragraph(`${item.name}: ${item.quantity} ${item.unit}`));
   paragraph("Evidências registradas (fotos disponíveis no portal autorizado)", true);
   snapshot.evidences.forEach((item) => paragraph(`${item.type} / ${item.id} / ${Math.ceil(item.size / 1024)} KB`));
