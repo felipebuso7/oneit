@@ -61,7 +61,10 @@ export default async function TicketCaseFilePage({ params, searchParams }: PageP
     ...(communications ?? []).map((communication) => ({ at: communication.created_at, title: communication.audience === "CUSTOMER" ? "Comunicação ao solicitante" : "Comunicação interna", detail: communication.message })),
   ].sort((first, second) => Date.parse(first.at) - Date.parse(second.at));
   const canDispatch = ["NEW", "TRIAGE", "AWAITING_SCHEDULING", "SCHEDULED"].includes(ticket.operational_status);
-  const awaitingValidation = ticket.operational_status === "TECHNICALLY_COMPLETED";
+  // O encerramento administrativo do chamado tem precedência sobre o estado
+  // técnico da OS. A OS pode permanecer COMPLETED/TECHNICALLY_COMPLETED por
+  // rastreabilidade depois que o gestor já validou e encerrou o chamado.
+  const awaitingValidation = ticket.administrative_status !== "CLOSED" && ticket.operational_status === "TECHNICALLY_COMPLETED";
   const administrativeLabel = awaitingValidation ? "Validação pendente" : ticket.administrative_status;
 
   if (process.env.NEXT_PUBLIC_TICKET_DETAIL_LAYOUT !== "legacy") {
