@@ -100,6 +100,39 @@ export async function addFieldServiceOrderLpuComposition(formData: FormData) {
   returnToReview(formData, "/portal/review?message=Composição+LPU+lançada+na+OS.");
 }
 
+export async function removeFieldServiceOrderLpuLine(formData: FormData) {
+  const lineId = String(formData.get("lineId") ?? "");
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(lineId) || reason.length < 3 || reason.length > 500) returnToReview(formData, "/portal/review?message=Informe+um+motivo+para+excluir+o+item.");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("remove_field_service_order_lpu_line", { target_line_id: lineId, target_reason: reason });
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("AUTHORIZED") ? "Seu perfil não pode alterar a composição." : "Não foi possível excluir o item da composição.")}`);
+  revalidatePath("/portal/review"); revalidatePath("/portal/field-service");
+  returnToReview(formData, "/portal/review?message=Item+removido+da+composição.+O+registro+original+foi+preservado.");
+}
+
+export async function restoreFieldServiceOrderLpuLine(formData: FormData) {
+  const lineId = String(formData.get("lineId") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(lineId)) returnToReview(formData, "/portal/review?message=Item+LPU+inválido.");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("restore_field_service_order_lpu_line", { target_line_id: lineId });
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("AUTHORIZED") ? "Seu perfil não pode alterar a composição." : "Não foi possível restaurar o item.")}`);
+  revalidatePath("/portal/review"); revalidatePath("/portal/field-service");
+  returnToReview(formData, "/portal/review?message=Item+restaurado+na+composição.");
+}
+
+export async function updateFieldServiceOrderLpuLineQuantity(formData: FormData) {
+  const lineId = String(formData.get("lineId") ?? "");
+  const quantity = Number(formData.get("quantity"));
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(lineId) || !Number.isFinite(quantity) || quantity <= 0 || quantity > 100000 || reason.length < 3 || reason.length > 500) returnToReview(formData, "/portal/review?message=Informe+quantidade+e+motivo+válidos.");
+  const { supabase } = await requireUser();
+  const { error } = await supabase.rpc("update_field_service_order_lpu_line_quantity", { target_line_id: lineId, target_quantity: quantity, target_reason: reason });
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("AUTHORIZED") ? "Seu perfil não pode alterar a composição." : "Não foi possível atualizar a quantidade.")}`);
+  revalidatePath("/portal/review"); revalidatePath("/portal/field-service");
+  returnToReview(formData, "/portal/review?message=Quantidade+atualizada+na+composição.");
+}
+
 export async function generateFieldServiceRto(formData: FormData) {
   const queueId = String(formData.get("queueId") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(queueId)) returnToReview(formData, "/portal/review?message=Fila+de+RTO+inválida.");

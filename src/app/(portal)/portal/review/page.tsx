@@ -13,6 +13,9 @@ import {
   addFieldServiceOrderLpuLine,
   closeFieldServiceTicket,
   generateFieldServiceRto,
+  removeFieldServiceOrderLpuLine,
+  restoreFieldServiceOrderLpuLine,
+  updateFieldServiceOrderLpuLineQuantity,
   reviewFieldServiceOrder,
   reviewTicket,
 } from "./actions";
@@ -65,6 +68,16 @@ type ReviewCompositionLine = {
   quantity: number;
   unit_price: number;
 };
+type ReviewOrderLpuLine = {
+  id: string;
+  service_order_id: string;
+  lpu_code: string;
+  description: string;
+  unit: string;
+  quantity: number;
+  unit_price: number;
+  active: boolean;
+};
 type ReviewLpuItem = {
   id: string;
   code: string;
@@ -91,10 +104,12 @@ function UsedMaterialsReview({
   orderId,
   materials,
   pricedCodes,
+  lpuLines,
 }: {
   orderId: string;
   materials: OrderMaterial[];
   pricedCodes: Set<string>;
+  lpuLines: ReviewOrderLpuLine[];
 }) {
   return (
     <section
@@ -146,6 +161,7 @@ function UsedMaterialsReview({
       ) : (
         <p className="mt-1 text-slate-600">Nenhum material informado.</p>
       )}
+      {lpuLines.length ? <div className="mt-3 border-t border-slate-200 pt-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Composição aprovada</p><ul className="mt-2 space-y-2">{lpuLines.map((line) => <li key={line.id} className={`rounded-lg border p-3 ${line.active ? "border-slate-200 bg-white" : "border-rose-200 bg-rose-50"}`}><div className="flex flex-wrap items-center justify-between gap-2"><span className={line.active ? "text-slate-800" : "text-rose-800 line-through"}>{line.description} · <strong>{line.quantity} {line.unit}</strong> · R$ {(Number(line.quantity) * Number(line.unit_price)).toFixed(2).replace(".", ",")}</span>{line.active ? <span className="text-xs font-semibold text-emerald-700">Faturável</span> : <span className="text-xs font-semibold text-rose-700">Excluído</span>}</div>{line.active ? <details className="mt-2"><summary className="cursor-pointer text-xs font-semibold text-slate-700">Editar ou excluir</summary><div className="mt-2 grid gap-2 sm:grid-cols-2"><form action={updateFieldServiceOrderLpuLineQuantity} className="rounded border border-slate-200 p-2"><input type="hidden" name="returnOrderId" value={orderId}/><input type="hidden" name="lineId" value={line.id}/><label className="text-xs font-medium">Quantidade aprovada<input name="quantity" type="number" min="0.001" step="0.001" defaultValue={line.quantity} className="mt-1 w-full rounded border p-2 text-sm" required/></label><input name="reason" placeholder="Motivo da alteração" className="mt-2 w-full rounded border p-2 text-xs" required minLength={3}/><button className="mt-2 rounded bg-cyan-900 px-2 py-1.5 text-xs font-semibold text-white">Salvar quantidade</button></form><form action={removeFieldServiceOrderLpuLine} className="rounded border border-rose-200 bg-rose-50 p-2"><input type="hidden" name="returnOrderId" value={orderId}/><input type="hidden" name="lineId" value={line.id}/><label className="text-xs font-medium text-rose-900">Motivo da exclusão<input name="reason" placeholder="Informe o motivo" className="mt-1 w-full rounded border p-2 text-xs" required minLength={3}/></label><button className="mt-2 rounded bg-rose-700 px-2 py-1.5 text-xs font-semibold text-white">Confirmar exclusão</button></form></div></details> : <form action={restoreFieldServiceOrderLpuLine} className="mt-2"><input type="hidden" name="returnOrderId" value={orderId}/><input type="hidden" name="lineId" value={line.id}/><button className="rounded border border-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">Reverter exclusão</button></form>}</li>)}</ul></div> : null}
     </section>
   );
 }
@@ -533,7 +549,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
     ? await supabase
         .from("field_service_order_lpu_lines")
         .select(
-          "id, service_order_id, lpu_code, description, unit, quantity, unit_price",
+          "id, service_order_id, lpu_code, description, unit, quantity, unit_price, active",
         )
         .in("service_order_id", fieldOrderIds)
         .order("created_at")
@@ -901,7 +917,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
               );
               const total = lines.reduce(
                 (sum, line) =>
-                  sum + Number(line.quantity) * Number(line.unit_price),
+                  sum + (line.active !== false ? Number(line.quantity) * Number(line.unit_price) : 0),
                 0,
               );
               const evidence = submission?.evidence ?? [];
@@ -1156,8 +1172,9 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                             material.service_order_id === item.service_order_id,
                         )}
                         pricedCodes={
-                          new Set(lines.map((line) => line.lpu_code))
+                          new Set(lines.filter((line) => line.active !== false).map((line) => line.lpu_code))
                         }
+                        lpuLines={lines as ReviewOrderLpuLine[]}
                       />
                       {lines.length ? (
                         <p className="mt-3 font-semibold text-slate-950">
@@ -1188,7 +1205,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                           )
                         }
                         pricedCodes={
-                          new Set(lines.map((line) => line.lpu_code))
+                          new Set(lines.filter((line) => line.active !== false).map((line) => line.lpu_code))
                         }
                       />
                       <form
