@@ -76,17 +76,25 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
     }
   }
   const pdf = await renderFieldServiceRtoPdf(reportSnapshot, evidenceImages);
+  if (!(pdf instanceof Uint8Array) || pdf.byteLength < 32) throw new Error("RTO_UPLOAD_FAILED");
   const hash = createHash("sha256").update(pdf).digest("hex");
-  const path = `${report.organization_id}/field-service/${report.service_order_id}/rto-v${report.report_version}.pdf`;
+  let path = `${report.organization_id}/field-service/${report.service_order_id}/rto-v${report.report_version}.pdf`;
   const storage = createStorageAdmin("ticket-reports");
-  const { error: uploadError } = await storage.upload(path, pdf, { contentType: "application/pdf", upsert: false });
+  let { error: uploadError } = await storage.upload(path, pdf, { contentType: "application/pdf", upsert: false });
   if (uploadError) {
     // Uma tentativa anterior pode ter enviado o PDF antes de falhar o registro.
     // Reutilize somente se o conteúdo armazenado for exatamente o mesmo.
     const { data: existing } = await storage.download(path);
-    if (!existing || createHash("sha256").update(new Uint8Array(await existing.arrayBuffer())).digest("hex") !== hash) {
-      throw new Error("RTO_UPLOAD_FAILED");
+    const existingHash = existing ? createHash("sha256").update(new Uint8Array(await existing.arrayBuffer())).digest("hex") : null;
+    if (existingHash === hash) {
+      uploadError = null;
+    } else {
+      // A historical object may occupy the same version path. Never overwrite
+      // it; use a content-addressed suffix for this new immutable document.
+      path = `${report.organization_id}/field-service/${report.service_order_id}/rto-v${report.report_version}-${hash.slice(0, 12)}.pdf`;
+      ({ error: uploadError } = await storage.upload(path, pdf, { contentType: "application/pdf", upsert: false }));
     }
+    if (uploadError) throw new Error("RTO_UPLOAD_FAILED");
   }
 
   const { error: registrationError } = await supabase.rpc("register_field_service_rto_file", {
