@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ storage: vi.fn(), render: vi.fn() }));
 vi.mock("@/domain/reports/pdf", () => ({ fieldServiceRtoSnapshotSchema: { safeParse: () => ({ success: true, data: { evidence: [] } }) }, renderFieldServiceRtoPdf: mocks.render }));
 vi.mock("@/lib/reports/normalize-evidence-image", () => ({ normalizeEvidenceImage: vi.fn() }));
 vi.mock("@/lib/supabase/storage-admin", () => ({ createStorageAdmin: mocks.storage }));
-import { storeFieldServiceRtoPdf } from "@/lib/reports/store-field-service-rto";
+import { mergeApprovedTravelLocation, storeFieldServiceRtoPdf } from "@/lib/reports/store-field-service-rto";
 
 const bytes = new Uint8Array([37, 80, 68, 70]);
 const report: { id: string; organization_id: string; service_order_id: string; ticket_id: string; snapshot: object; report_version: number; generated_by: string; storage_path: string | null; sha256: string | null } = { id: "report", organization_id: "org", service_order_id: "os", ticket_id: "ticket", snapshot: {}, report_version: 1, generated_by: "reviewer", storage_path: null, sha256: null };
@@ -18,6 +18,9 @@ function database(record = report) {
   return { from: vi.fn(() => query), rpc };
 }
 describe("persistência imutável do PDF RTO", () => {
+  it("preserva endereço manual aprovado quando o evento não tem geocodificação", () => {
+    expect(mergeApprovedTravelLocation({ address: "Rua manual, 123", capturedAt: "t1" }, { latitude: -23, longitude: -46, address: null })).toMatchObject({ address: "Rua manual, 123", latitude: -23, longitude: -46 });
+  });
   const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   beforeEach(() => {
     vi.clearAllMocks(); process.env.SUPABASE_SERVICE_ROLE_KEY = "test-key";

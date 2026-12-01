@@ -7,6 +7,11 @@ import { createStorageAdmin } from "@/lib/supabase/storage-admin";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
+export function mergeApprovedTravelLocation(approved: Record<string, unknown> | null | undefined, event: Record<string, unknown> | null) {
+  if (!approved && !event) return null;
+  return { ...(approved ?? {}), ...(event ?? {}), ...(approved?.address && !event?.address ? { address: approved.address } : {}), ...(approved?.formattedAddress && !event?.formattedAddress ? { formattedAddress: approved.formattedAddress } : {}) };
+}
+
 /** Persist the PDF after the database has created an authorized RTO snapshot. */
 export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId: string) {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error("RTO_STORAGE_UNAVAILABLE");
@@ -42,7 +47,10 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
     const address = event.address_data && typeof event.address_data === "object" ? event.address_data as Record<string, unknown> : {};
     return { latitude: event.latitude, longitude: event.longitude, accuracy: event.accuracy_m, capturedAt: event.captured_at, address: address.address ?? address.formattedAddress ?? address.display_name ?? null, formattedAddress: address.formattedAddress ?? address.display_name ?? address.address ?? null, addressStatus: event.address_status ?? null };
   };
-  const reportSnapshot = { ...snapshot.data, reviewer_name: reviewer.full_name.trim(), requester_name: requester?.full_name?.trim() ?? null, department_name: department?.name?.trim() ?? null, travel_location: eventLocation("TRAVEL_STARTED"), check_in_location: eventLocation("CHECK_IN") ?? snapshot.data.check_in_location, check_out_location: eventLocation("CHECK_OUT") ?? snapshot.data.check_out_location };
+  // Approved manual travel data is authoritative. Event enrichment may add
+  // coordinates/timestamps, but must never replace a validated address with a
+  // location event that has no reverse-geocoded address.
+  const reportSnapshot = { ...snapshot.data, reviewer_name: reviewer.full_name.trim(), requester_name: requester?.full_name?.trim() ?? null, department_name: department?.name?.trim() ?? null, travel_location: mergeApprovedTravelLocation(snapshot.data.travel_location, eventLocation("TRAVEL_STARTED")), check_in_location: mergeApprovedTravelLocation(snapshot.data.check_in_location, eventLocation("CHECK_IN")), check_out_location: mergeApprovedTravelLocation(snapshot.data.check_out_location, eventLocation("CHECK_OUT")) };
 
   const evidenceStorage = createStorageAdmin("ticket-evidences");
   const evidenceImages: ReportEvidenceImage[] = [];
