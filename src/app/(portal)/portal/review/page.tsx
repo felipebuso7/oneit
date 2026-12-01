@@ -1369,7 +1369,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                           value={item.service_order_id}
                         />
                         <input type="hidden" name="queueId" value={item.id} />
-                        <button className="rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white">
+                        <button type="submit" className="relative z-10 inline-flex cursor-pointer pointer-events-auto rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2">
                           Gerar RTO
                         </button>
                       </form>
