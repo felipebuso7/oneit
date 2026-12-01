@@ -94,6 +94,10 @@ Para cada intervenção, seguir o protocolo: **ANALISAR → MEDIR → IDENTIFICA
 
 O objetivo de produto é manter o ONEIT corporativo, intuitivo, fluido, confiável e comercialmente apresentável. Entregas devem ser implementadas efetivamente; relatórios e recomendações não substituem execução. Impedimentos externos devem ser descritos com causa e recurso mínimo necessário, enquanto atividades independentes continuam normalmente.
 
+### Governança visual permanente
+
+Novas interfaces e redesigns relevantes devem reutilizar o Design System aprovado, evitar componentes arbitrários ou estilos paralelos sem justificativa, preservar a identidade ONEIT e ser validados em navegador real nos estados de carregamento, vazio, erro e sucesso. A revisão anti-padrões visuais (Unslop ou ferramenta equivalente disponível) deve ser aplicada quando a skill estiver instalada; sua ausência deve ser registrada, nunca simulada. Alterações relevantes exigem regressão visual, acessibilidade e documentação da decisão de design.
+
 ## Diretriz permanente — ONEIT Field Service Management (próximas 13 missões)
 
 O repositório, o diretório local, o projeto GitHub, o projeto Vercel e o banco Supabase em escopo devem corresponder exclusivamente ao ONEIT — Field Service Management. Antes de qualquer alteração ou publicação, confirmar o remoto, a branch, o projeto de deploy e o ambiente de dados; não alterar outros projetos.
