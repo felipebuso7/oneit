@@ -29,7 +29,10 @@ export async function GET(request: Request) {
     await supabase.from("audit_logs").insert({ organization_id: report.organization_id, actor_id: auth.user.id, action: "FIELD_SERVICE_RTO_VIEWED", entity_type: "field_service_rto_report", entity_id: reportId.data, after_value: { service_order_id: report.service_order_id, mode: searchParams.get("redirect") === "1" ? "REDIRECT" : "URL" }, source: "WEB" });
     if (searchParams.get("redirect") === "1") return Response.redirect(result.downloadUrl, 302);
     return Response.json({ downloadUrl: result.downloadUrl }, { headers: { "Cache-Control": "no-store" } });
-  } catch { return reply(503, "RTO_DOWNLOAD_UNAVAILABLE"); }
+  } catch (cause) {
+    const code = cause instanceof Error ? cause.message : "RTO_DOWNLOAD_UNAVAILABLE";
+    return reply(503, /^RTO_[A-Z0-9_]+$/.test(code) ? code : "RTO_DOWNLOAD_UNAVAILABLE");
+  }
 }
 
 export async function POST(request: Request) {

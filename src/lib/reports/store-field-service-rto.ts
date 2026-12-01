@@ -27,8 +27,9 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
   if (report.storage_path && snapshot.data.template_version === CURRENT_RTO_TEMPLATE_VERSION) {
     const storage = createStorageAdmin("ticket-reports");
     const { data: signed } = await storage.createSignedUrl(report.storage_path, 300);
-    if (!signed?.signedUrl) throw new Error("RTO_DOWNLOAD_UNAVAILABLE");
-    return { reportId: report.id, downloadUrl: signed.signedUrl };
+    if (signed?.signedUrl) return { reportId: report.id, downloadUrl: signed.signedUrl };
+    const { error: resetError } = await supabase.rpc("prepare_field_service_rto_regeneration", { target_report_id: report.id });
+    if (resetError) throw new Error("RTO_REGENERATION_UNAVAILABLE");
   }
   const { data: reviewer, error: reviewerError } = await supabase.from("user_profiles").select("full_name").eq("id", report.generated_by).maybeSingle();
   if (reviewerError || !reviewer?.full_name?.trim()) throw new Error("RTO_REVIEWER_UNAVAILABLE");
