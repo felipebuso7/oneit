@@ -87,6 +87,18 @@ export async function POST(request: Request) {
       }
       return reply(409, "EVENT_INVALID_STATE");
     }
+    // A mobile timeout can arrive after PostgreSQL committed the checkout.
+    // Confirm the authoritative state before returning an error, so retrying
+    // never forces a duplicate submission or loses the technician's form.
+    if (parsed.data.event === "CHECK_OUT") {
+      const { data: context } = await supabase.rpc("get_partner_service_order_context", {
+        target_token: parsed.data.token,
+        target_code: parsed.data.code,
+      });
+      if (context?.[0]?.status === "COMPLETED") {
+        return Response.json({ ok: true, replayed: true }, { headers: { "Cache-Control": "no-store" } });
+      }
+    }
     if (message.includes("REPORT_INVALID") || message.includes("EVIDENCE_INVALID") || message.includes("EVIDENCE_REQUIRED") || message.includes("SIGNATURE_INVALID") || message.includes("SIGNATURE_REQUIRED") || message.includes("SUBMISSION_REQUIRED")) return reply(422, "EVENT_DATA_INVALID");
     const mapped = mapRpcError(`${message} ${error.code ?? ""}`);
     // Keep the public response non-sensitive, but include a stable database
