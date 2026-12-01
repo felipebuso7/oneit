@@ -92,8 +92,16 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   if (snapshot.checked_in_at && snapshot.checked_out_at) text(`Tempo de atendimento (check-in - checkout): ${duration(snapshot.checked_in_at, snapshot.checked_out_at)}`);
   if (snapshot.ticket_opened_at && snapshot.checked_out_at) text(`Tempo total do ciclo: ${duration(snapshot.ticket_opened_at, snapshot.checked_out_at)}`);
   y -= 8;
-  const locationLabel = (value: Record<string, unknown> | null | undefined) => value ? [value.address, value.formattedAddress, value.latitude != null && value.longitude != null ? `${value.latitude}, ${value.longitude}` : null].filter(Boolean).join(" · ") || "Capturada" : "Indisponível";
-  section("DESLOCAMENTO E LOCALIZAÇÃO"); text(`Origem — início do deslocamento: ${dateTime(snapshot.travel_started_at)} · ${locationLabel(snapshot.travel_location)}`); text(`Destino — check-in: ${dateTime(snapshot.checked_in_at)} · ${locationLabel(snapshot.check_in_location)}`); text(`Localização final — checkout: ${dateTime(snapshot.checked_out_at)} · ${locationLabel(snapshot.check_out_location)}`); text(`Distância rodoviária de ida: ${snapshot.distance_one_way_km == null ? "Pendente de cálculo" : `${snapshot.distance_one_way_km.toFixed(2).replace(".", ",")} km`}`); text(`Distância estimada de retorno: ${snapshot.estimated_return_km == null ? "Pendente de cálculo" : `${snapshot.estimated_return_km.toFixed(2).replace(".", ",")} km`}`); text(`Distância total estimada: ${snapshot.estimated_total_km == null ? "Pendente de cálculo" : `${snapshot.estimated_total_km.toFixed(2).replace(".", ",")} km`}`); text(`Método/status: ${snapshot.distance_method === "ROAD_ROUTE_ESTIMATE" ? "Distância rodoviária calculada" : "Cálculo rodoviário pendente"}`); y -= 8;
+  const locationLabel = (value: Record<string, unknown> | null | undefined, fallback?: string | null) => {
+    const address = value?.address ?? value?.formattedAddress ?? value?.display_name;
+    if (typeof address === "string" && address.trim()) return address.trim();
+    if (fallback?.trim()) return `${fallback.trim()} (referência do polo)`;
+    return value ? "Endereço não disponível (coordenada preservada)" : "Indisponível";
+  };
+  section("DESLOCAMENTO E LOCALIZAÇÃO");
+  text(`Origem — início do deslocamento: ${dateTime(snapshot.travel_started_at)} · ${locationLabel(snapshot.travel_location)}`);
+  text(`Destino — check-in: ${dateTime(snapshot.checked_in_at)} · ${locationLabel(snapshot.check_in_location, snapshot.location_address)}`);
+  text(`Distância rodoviária de ida: ${snapshot.distance_one_way_km == null ? "Pendente de cálculo" : `${snapshot.distance_one_way_km.toFixed(2).replace(".", ",")} km`}`); text(`Distância estimada de retorno: ${snapshot.estimated_return_km == null ? "Pendente de cálculo" : `${snapshot.estimated_return_km.toFixed(2).replace(".", ",")} km`}`); text(`Distância total estimada: ${snapshot.estimated_total_km == null ? "Pendente de cálculo" : `${snapshot.estimated_total_km.toFixed(2).replace(".", ",")} km`}`); text(`Método/status: ${snapshot.distance_method === "ROAD_ROUTE_ESTIMATE" ? "Distância rodoviária calculada" : "Cálculo rodoviário pendente"}`); y -= 8;
   section("RELATO TÉCNICO"); text(snapshot.execution_report ?? "Não informado"); y -= 8;
   section("COMPOSIÇÃO LPU / PRECIFICAÇÃO");
   const contentWidth = width - (2 * margin);
