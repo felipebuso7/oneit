@@ -180,7 +180,7 @@ export async function reopenFieldServiceReview(formData: FormData) {
   if (!/^[0-9a-f-]{36}$/i.test(queueId) || reason.length < 3 || reason.length > 500) returnToReview(formData, "/portal/review?message=Informe+o+motivo+da+reabertura.");
   const { supabase } = await requireUser();
   const { error } = await supabase.rpc("reopen_field_service_review", { target_queue_id: queueId, target_reason: reason });
-  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("AUTHORIZED") ? "Seu perfil não pode reabrir esta OS." : "Não foi possível reabrir a OS para correção.")}`);
+  if (error) returnToReview(formData, `/portal/review?message=${encodeURIComponent(error.message.includes("AUTHORIZED") ? "Seu perfil não pode reabrir esta OS." : error.message.includes("FIELD_REOPEN_CLOSED_FORBIDDEN") ? "O chamado já foi encerrado e não pode voltar para edição." : error.message.includes("FIELD_REOPEN_ORDER_INVALID_STATE") ? "A OS não está no estado validado para reabertura." : error.message.includes("FIELD_REOPEN_INVALID_STATE") ? "A OS não está mais aprovada para reabertura. Atualize a fila." : "Não foi possível reabrir a OS para correção.")}`);
   revalidatePath("/portal/review"); revalidatePath("/portal/field-service");
   returnToReview(formData, "/portal/review?message=OS+reaberta+para+correção.+Os+dados+do+técnico+foram+preservados.");
 }
