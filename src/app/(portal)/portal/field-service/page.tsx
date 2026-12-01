@@ -51,7 +51,15 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     // the queue will repopulate on the next refresh.
     console.error("[field-service] review queue unavailable", { code: reviewResult.error.code });
   }
-  if (ticketResult.error || orderResult.error || technicianResult.error || fieldTechnicianResult.error || locationResult.error) {
+  const optionalFieldTechnicians = fieldTechnicianResult.error ? [] : (fieldTechnicianResult.data ?? []);
+  const optionalLocations = locationResult.error ? [] : (locationResult.data ?? []);
+  if (fieldTechnicianResult.error || locationResult.error) {
+    console.error("[field-service] optional dispatch data unavailable", {
+      mappings: fieldTechnicianResult.error?.code,
+      locations: locationResult.error?.code,
+    });
+  }
+  if (ticketResult.error || orderResult.error || technicianResult.error) {
     console.error("[field-service] dispatch load failed", {
       tickets: ticketResult.error?.code,
       orders: orderResult.error?.code,
@@ -61,19 +69,19 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     });
     throw new Error("Não foi possível carregar o agendamento de OS.");
   }
-  const locationIds = (locationResult.data ?? []).map((location) => location.id);
+  const locationIds = optionalLocations.map((location) => location.id);
   const contactResult = locationIds.length
     ? await supabase.from("location_contacts").select("id,location_id,name,phone,mobile,active").in("location_id", locationIds).eq("active", true).order("name").limit(500)
     : { data: [], error: null };
   if (contactResult.error) throw new Error("Não foi possível carregar os contatos das localidades.");
 
-  const dispatchMappings = withMissingOperationalMappings(fieldTechnicianResult.data ?? [], technicianResult.data ?? []);
+  const dispatchMappings = withMissingOperationalMappings(optionalFieldTechnicians, technicianResult.data ?? []);
   // The operational technician table is the sole source of truth for the
   // WhatsApp recipient. Legacy field-service mappings may be used to decide
   // eligibility, but must never override the phone from the currently
   // assigned technician record.
   const dispatchTechnicians = resolveDispatchTechnicians(dispatchMappings, technicianResult.data ?? []);
-  const unlinkedTechnicians = countUnlinkedActiveTechnicians(fieldTechnicianResult.data ?? []);
+  const unlinkedTechnicians = countUnlinkedActiveTechnicians(optionalFieldTechnicians);
   const linkedOperationalIds = new Set(dispatchMappings.filter((item) => item.active && item.operational_technician_id).map((item) => item.operational_technician_id));
   const unavailableTechnicians = (technicianResult.data ?? []).filter((technician) => technician.active && linkedOperationalIds.has(technician.id) && ["UNAVAILABLE", "OFFLINE", "VACATION"].includes(technician.status)).length;
   // Uma OS sem chamado operacional ativo é residual (por exemplo, após cancelamento
@@ -87,7 +95,7 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
   return <section className="mx-auto max-w-7xl p-5 sm:p-8">
     <OneitPageHeader eyebrow="Operação" title="Agendamento de OS" description="Selecione um chamado, defina o técnico e agende a visita em uma só tela." />
     <DispatchWorkspace tickets={(ticketResult.data ?? []).filter((ticket) => activeTicketIds.has(ticket.id))} orders={visibleOrders}
-      technicians={dispatchTechnicians} locations={locationResult.data ?? []} locationContacts={contactResult.data ?? []}
+      technicians={dispatchTechnicians} locations={optionalLocations} locationContacts={contactResult.data ?? []}
       pendingReviews={reviewResult.error ? [] : (reviewResult.data ?? [])} unlinkedTechnicians={unlinkedTechnicians} unavailableTechnicians={unavailableTechnicians} initialTicketId={initialTicketId} />
   </section>;
 }
