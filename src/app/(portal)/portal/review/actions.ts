@@ -182,7 +182,7 @@ export async function reopenFieldServiceReview(formData: FormData) {
   const { error } = await supabase.rpc("reopen_field_service_review", { target_queue_id: queueId, target_reason: reason });
   if (error) {
     const raw = error.message ?? "";
-    const code = raw.match(/FIELD_[A-Z0-9_]+|PGRST\d{3}|[A-Z][A-Z0-9_]{5,}/)?.[0];
+    const code = raw.match(/FIELD_[A-Z0-9_]+|PGRST\d{3}|\b[0-9A-Z]{5}\b|[A-Z][A-Z0-9_]{5,}/)?.[0];
     const message = raw.includes("AUTHORIZED")
       ? "Seu perfil não pode reabrir esta OS."
       : raw.includes("FIELD_REOPEN_CLOSED_FORBIDDEN")
