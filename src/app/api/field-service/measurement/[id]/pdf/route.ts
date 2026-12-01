@@ -49,7 +49,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const blue = rgb(0.08, 0.31, 0.58);
   const light = rgb(0.94, 0.96, 0.98);
   const size: [number, number] = [595, 842];
-  const [oneitLogo, serviciaLogo] = await Promise.all([readLogo(pdf, "oneit-logo-rto.png"), readLogo(pdf, "servicia-logo-rto.png")]);
+  const [oneitLogo, serviciaLogo] = await Promise.all([readLogo(pdf, "sabesp-logo-rto.png"), readLogo(pdf, "servicia-logo-rto.png")]);
   const period = Array.isArray(sheet.billing_periods) ? sheet.billing_periods[0] : sheet.billing_periods;
   const header = (page: ReturnType<typeof pdf.addPage>, title: string) => {
     const top = size[1] - 24;

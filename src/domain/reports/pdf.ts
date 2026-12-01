@@ -49,7 +49,7 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   const safeText = (value: string) => Array.from(value.replace(/[\r\n\t]+/g, " ")).map((character) => {
     try { font.encodeText(character); return character; } catch { return "?"; }
   }).join("");
-  const [oneitLogo, serviciaLogo] = await Promise.all([readBrandLogo(document, "oneit-logo-rto.png"), readBrandLogo(document, "servicia-logo-rto.png")]);
+  const [oneitLogo, serviciaLogo] = await Promise.all([readBrandLogo(document, "sabesp-logo-rto.png"), readBrandLogo(document, "servicia-logo-rto.png")]);
   const drawLogoContain = (image: NonNullable<typeof oneitLogo>, x: number, top: number, maxWidth: number, maxHeight: number) => {
     const scaled = image.scaleToFit(maxWidth, maxHeight);
     page.drawImage(image, { x, y: top - scaled.height, width: scaled.width, height: scaled.height });
@@ -149,7 +149,7 @@ export async function renderTicketPdf(snapshot: ReportSnapshot, evidenceImages: 
   document.setAuthor(snapshot.organization);
   const width = 595.28, height = 841.89, margin = 48;
   const [oneitLogo, serviciaLogo] = await Promise.all([
-    readBrandLogo(document, "oneit-logo-rto.png"),
+    readBrandLogo(document, "sabesp-logo-rto.png"),
     readBrandLogo(document, "servicia-logo-rto.png"),
   ]);
   let page = document.addPage([width, height]), y = height - 105;
