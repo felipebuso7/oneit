@@ -23,6 +23,7 @@ export async function POST(request: Request) {
     if (!message.includes("EXPIRED") && !message.includes("LOCKED")) {
       await supabase.rpc("record_partner_access_failure", { target_token: parsed.data.token });
     }
+    if (message.includes("CLOSED")) return reply(410, "ACCESS_CLOSED");
     if (message.includes("EXPIRED")) return reply(410, "ACCESS_EXPIRED");
     if (message.includes("LOCKED")) return reply(429, "ACCESS_LOCKED");
     return reply(401, "ACCESS_INVALID");
