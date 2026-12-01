@@ -70,7 +70,7 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   header();
   const ensureSpace = (required: number) => { if (y < 62 + required) { page = document.addPage([width, height]); y = height - 116; header(); } };
   const text = (value: string, size = 9, strong = false, color = rgb(0.12, 0.15, 0.2)) => { ensureSpace(size + 8); page.drawText(safeText(value).slice(0, 140), { x: margin, y, size, font: strong ? bold : font, color }); y -= size + 6; };
-  const section = (value: string) => { ensureSpace(30); page.drawRectangle({ x: margin, y: y - 6, width: width - (2 * margin), height: 22, color: rgb(0.02, 0.17, 0.35) }); page.drawText(safeText(value), { x: margin + 8, y, size: 10, font: bold, color: rgb(1, 1, 1) }); y -= 32; };
+  const section = (value: string) => { ensureSpace(38); page.drawRectangle({ x: margin, y: y - 6, width: width - (2 * margin), height: 22, color: rgb(0.02, 0.17, 0.35) }); page.drawText(safeText(value), { x: margin + 8, y, size: 10, font: bold, color: rgb(1, 1, 1) }); y -= 40; };
   const money = (value: number) => `R$ ${value.toFixed(2).replace(".", ",")}`;
   const dateTime = (value: string | null | undefined) => {
     if (!value) return "-";
@@ -92,7 +92,7 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   text(`ServiceNow: ${displayReportValue(snapshot.servicenow_number)}`, 15, true); text(`OS interna: ${orderLabel}`); text(`Status: ${displayReportValue(operationalStatusLabel[snapshot.status] ?? snapshot.status)}`); if (snapshot.title) text(`Título: ${snapshot.title}`); y -= 8;
   section("DADOS DO ATENDIMENTO"); text(`Solicitante: ${displayReportValue(snapshot.requester_name)}`); text(`Departamento: ${displayReportValue(snapshot.department_name)}`); text(`Cliente: ${displayReportValue(snapshot.customer_name)}`); text(`Local: ${displayReportValue(snapshot.location_name)}`); text(`Endereço: ${displayReportValue(snapshot.location_address)}`); text(`Técnico: ${displayReportValue(snapshot.technician_name)}`); text(`Validador: ${displayReportValue(snapshot.reviewer_name)}`); if (snapshot.local_contact_name || snapshot.local_contact_phone) text(`Contato local: ${displayReportValue(snapshot.local_contact_name)}${snapshot.local_contact_phone ? ` · ${snapshot.local_contact_phone}` : ""}`); y -= 8;
   section("LINHA DO TEMPO");
-  text(`Aceite: ${dateTime(snapshot.accepted_at)}`); text(`Início do deslocamento: ${dateTime(snapshot.travel_started_at)}`); text(`Agendamento previsto: ${dateTime(snapshot.scheduled_at)}`); text(`Check-in: ${dateTime(snapshot.checked_in_at)}`); text(`Início do serviço: ${dateTime(snapshot.service_started_at)}`); text(`Checkout: ${dateTime(snapshot.checked_out_at)}`);
+  text(`Aceite: ${dateTime(snapshot.accepted_at)}`); text(`Início do deslocamento: ${dateTime(snapshot.travel_started_at)}`); text(`Agendamento previsto: ${dateTime(snapshot.scheduled_at)}`); text(`Check-in: ${dateTime(snapshot.checked_in_at)}`); text(`Checkout: ${dateTime(snapshot.checked_out_at)}`);
   if (snapshot.validation_submitted_at) text(`Encaminhamento para validação: ${dateTime(snapshot.validation_submitted_at)}`);
   if (snapshot.travel_started_at && snapshot.checked_in_at) text(`Tempo de deslocamento (início do deslocamento - chegada): ${duration(snapshot.travel_started_at, snapshot.checked_in_at)}`);
   if (snapshot.checked_in_at && snapshot.checked_out_at) text(`Tempo de atendimento (check-in - checkout): ${duration(snapshot.checked_in_at, snapshot.checked_out_at)}`);
