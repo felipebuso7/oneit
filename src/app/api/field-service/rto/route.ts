@@ -2,7 +2,6 @@ import { createClient } from "@/lib/supabase/server";
 import { hasSameOrigin } from "@/lib/http/same-origin";
 import { readLimitedBody } from "@/lib/http/limited-body";
 import { z } from "zod";
-import { createStorageAdmin } from "@/lib/supabase/storage-admin";
 import { storeFieldServiceRtoPdf } from "@/lib/reports/store-field-service-rto";
 
 const schema = z.object({ queueId: z.string().uuid() });
@@ -15,19 +14,21 @@ export async function GET(request: Request) {
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError || !auth.user) return reply(401, "AUTH_REQUIRED");
-  const { data: report, error } = await supabase.from("field_service_rto_reports").select("storage_path, organization_id, service_order_id").eq("id", reportId.data).single();
-  if (error || !report?.storage_path) return reply(404, "RTO_NOT_FOUND");
+  const { data: report, error } = await supabase.from("field_service_rto_reports").select("organization_id, service_order_id").eq("id", reportId.data).single();
+  if (error || !report) return reply(404, "RTO_NOT_FOUND");
   const { data: role, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id).eq("organization_id", report.organization_id).in("role", ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER", "FINANCE"]).limit(1).maybeSingle();
   if (roleError) return reply(503, "RTO_AUTHORIZATION_UNAVAILABLE");
   if (!role) return reply(403, "RTO_NOT_AUTHORIZED");
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return reply(503, "RTO_STORAGE_UNAVAILABLE");
   try {
-    const storage = createStorageAdmin("ticket-reports");
-    const { data } = await storage.createSignedUrl(report.storage_path, 300);
-    if (!data?.signedUrl) return reply(503, "RTO_DOWNLOAD_UNAVAILABLE");
+    // Always resolve the current report through the official generator. This
+    // invalidates stale template versions before returning a signed URL.
+    // The generator performs createSignedUrl for the version it just validated.
+    const result = await storeFieldServiceRtoPdf(supabase, reportId.data);
+    if (!result.downloadUrl) return reply(503, "RTO_DOWNLOAD_UNAVAILABLE");
     await supabase.from("audit_logs").insert({ organization_id: report.organization_id, actor_id: auth.user.id, action: "FIELD_SERVICE_RTO_VIEWED", entity_type: "field_service_rto_report", entity_id: reportId.data, after_value: { service_order_id: report.service_order_id, mode: searchParams.get("redirect") === "1" ? "REDIRECT" : "URL" }, source: "WEB" });
-    if (searchParams.get("redirect") === "1") return Response.redirect(data.signedUrl, 302);
-    return Response.json({ downloadUrl: data.signedUrl }, { headers: { "Cache-Control": "no-store" } });
+    if (searchParams.get("redirect") === "1") return Response.redirect(result.downloadUrl, 302);
+    return Response.json({ downloadUrl: result.downloadUrl }, { headers: { "Cache-Control": "no-store" } });
   } catch { return reply(503, "RTO_DOWNLOAD_UNAVAILABLE"); }
 }
 
