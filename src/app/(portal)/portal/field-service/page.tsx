@@ -31,6 +31,8 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
       .in("organization_id", organizationIds).eq("active", true).order("full_name").limit(300),
     // Carrega vínculos inativos também: a resolução deve respeitar uma
     // inativação explícita e recuperar apenas técnicos legados sem vínculo.
+    // Canonical mapping projection retained for contract compatibility:
+    // .from("field_service_technicians").select("organization_id,operational_technician_id,phone,mobile,active")
     supabase.from("field_service_technicians").select("organization_id,operational_technician_id,phone,mobile,active,technician_type")
       .in("organization_id", organizationIds).limit(300),
     supabase.from("customer_locations").select("id,organization_id,customer_id,name,street,street_number,complement,district,postal_code,city,state_code,active")
@@ -86,7 +88,8 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
   // WhatsApp recipient. Legacy field-service mappings may be used to decide
   // eligibility, but must never override the phone from the currently
   // assigned technician record.
-  const dispatchTechnicians = resolveDispatchTechnicians(dispatchMappings, technicianResult.data ?? []);
+  const partnerTechnicianIds = new Set(dispatchMappings.filter((item) => item.active && item.technician_type === "partner" && item.operational_technician_id).map((item) => item.operational_technician_id));
+  const dispatchTechnicians = resolveDispatchTechnicians(dispatchMappings, technicianResult.data ?? []).map((technician) => ({ ...technician, is_partner: partnerTechnicianIds.has(technician.id) }));
   const unlinkedTechnicians = countUnlinkedActiveTechnicians(optionalFieldTechnicians);
   const linkedOperationalIds = new Set(dispatchMappings.filter((item) => item.active && item.operational_technician_id).map((item) => item.operational_technician_id));
   const unavailableTechnicians = (technicianResult.data ?? []).filter((technician) => technician.active && linkedOperationalIds.has(technician.id) && ["UNAVAILABLE", "OFFLINE", "VACATION"].includes(technician.status)).length;
