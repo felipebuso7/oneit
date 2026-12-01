@@ -76,7 +76,7 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
     }
   }
   const pdf = await renderFieldServiceRtoPdf(reportSnapshot, evidenceImages);
-  if (!(pdf instanceof Uint8Array) || pdf.byteLength < 32) throw new Error("RTO_UPLOAD_FAILED");
+  if (!(pdf instanceof Uint8Array) || pdf.byteLength < 4 || String.fromCharCode(...pdf.slice(0, 4)) !== "%PDF") throw new Error("RTO_UPLOAD_FAILED");
   const hash = createHash("sha256").update(pdf).digest("hex");
   let path = `${report.organization_id}/field-service/${report.service_order_id}/rto-v${report.report_version}.pdf`;
   const storage = createStorageAdmin("ticket-reports");
