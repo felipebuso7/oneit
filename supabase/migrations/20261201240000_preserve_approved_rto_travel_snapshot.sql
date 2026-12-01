@@ -22,7 +22,7 @@ begin
     'distance_one_way_km',coalesce(new.snapshot->'distance_one_way_km',case when metric.status='CALCULATED' and metric.distance_method='ROAD_ROUTE_ESTIMATE' then to_jsonb(metric.road_distance_m/1000.0) end),
     'estimated_return_km',coalesce(new.snapshot->'estimated_return_km',case when metric.status='CALCULATED' and metric.distance_method='ROAD_ROUTE_ESTIMATE' then to_jsonb(metric.road_distance_m/1000.0) end),
     'estimated_total_km',coalesce(new.snapshot->'estimated_total_km',case when metric.status='CALCULATED' and metric.distance_method='ROAD_ROUTE_ESTIMATE' then to_jsonb(metric.road_distance_m/500.0) end),
-    'travel_calculation_status',coalesce(new.snapshot->>'travel_calculation_status',metric.status,'PENDING'),'distance_method',coalesce(new.snapshot->>'distance_method',metric.distance_method,'PENDING_ROAD_ROUTE'));
+    'travel_calculation_status',coalesce(new.snapshot->>'travel_calculation_status',metric.status,'PENDING'),'distance_method',coalesce(new.snapshot->>'distance_method',metric.distance_method,'PENDING_ROAD_ROUTE')));
   if enriched is distinct from new.snapshot then update public.field_service_rto_reports set snapshot=enriched where id=new.id; end if;
   return new;
 end; $$;
