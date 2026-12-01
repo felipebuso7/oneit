@@ -19,7 +19,7 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     <div className="mt-6"><OneitEmptyState title="Acesso restrito" description="Seu perfil não possui permissão de despacho nesta organização." /></div>
   </section>;
 
-  const [ticketResult, orderResult, technicianResult, fieldTechnicianResult, locationResult, reviewResult] = await Promise.all([
+  const [ticketResult, initialOrderResult, technicianResult, fieldTechnicianResult, locationResult, reviewResult] = await Promise.all([
     supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,title,priority,operational_status,administrative_status,opened_at,requester_contact_name,requester_contact_phone")
       .in("organization_id", organizationIds).order("opened_at", { ascending: false }).limit(300),
     supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id,scheduled_at")
@@ -38,7 +38,21 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     supabase.from("field_service_review_queue").select("id,organization_id,service_order_id,status")
       .in("organization_id", organizationIds).eq("status", "PENDING").limit(300),
   ]);
-  if (ticketResult.error || orderResult.error || technicianResult.error || fieldTechnicianResult.error || locationResult.error || reviewResult.error) {
+  // Some older PostgREST schema caches briefly omit the scheduling column after
+  // a migration. Keep the dispatch screen usable while the cache converges by
+  // retrying the minimal order projection; the user can still assign/dispatch
+  // orders and the missing schedule is represented as null.
+  const orderResult = initialOrderResult.error
+    ? await supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id").in("organization_id", organizationIds).neq("status", "CANCELLED").limit(300).then((result) => ({ ...result, data: (result.data ?? []).map((order) => ({ ...order, scheduled_at: null })) }))
+    : initialOrderResult;
+  if (ticketResult.error || orderResult.error || technicianResult.error || fieldTechnicianResult.error || locationResult.error) {
+    console.error("[field-service] dispatch load failed", {
+      tickets: ticketResult.error?.code,
+      orders: orderResult.error?.code,
+      technicians: technicianResult.error?.code,
+      mappings: fieldTechnicianResult.error?.code,
+      locations: locationResult.error?.code,
+    });
     throw new Error("Não foi possível carregar o agendamento de OS.");
   }
   const locationIds = (locationResult.data ?? []).map((location) => location.id);
