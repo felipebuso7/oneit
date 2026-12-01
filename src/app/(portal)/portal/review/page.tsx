@@ -476,6 +476,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
   const [
     { data: fieldLocationEvents, error: fieldLocationEventsError },
     { data: fieldTravelMetrics, error: fieldTravelMetricsError },
+    { data: fieldTravelReviews, error: fieldTravelReviewsError },
   ] = fieldOrderIds.length
     ? await Promise.all([
         supabase
@@ -489,8 +490,13 @@ export default async function ReviewPage({ searchParams }: PageProps) {
           .from("service_order_travel_metrics")
           .select("service_order_id,road_distance_m,status,distance_method")
           .in("service_order_id", fieldOrderIds),
+        supabase
+          .from("service_order_travel_reviews")
+          .select("service_order_id,origin_address,destination_address,travel_started_at,checked_in_at,one_way_km,return_km,total_km,route_status,route_source,manual_confirmed_by,manual_confirmed_at,updated_at")
+          .in("service_order_id", fieldOrderIds),
       ])
     : [
+        { data: [], error: null },
         { data: [], error: null },
         { data: [], error: null },
       ];
@@ -598,6 +604,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
     fieldOrdersResult?.error ||
     fieldLocationEventsError ||
     fieldTravelMetricsError ||
+    fieldTravelReviewsError ||
     fieldTicketsResult?.error ||
     reviewCustomersError ||
     reviewLocationsError ||
@@ -970,6 +977,9 @@ export default async function ReviewPage({ searchParams }: PageProps) {
               const metric = (fieldTravelMetrics as ReviewTravelMetric[]).find(
                 (value) => value.service_order_id === item.service_order_id,
               );
+              const travelReview = (fieldTravelReviews ?? []).find(
+                (value) => value.service_order_id === item.service_order_id,
+              );
               const elapsed =
                 travel?.captured_at &&
                 (checkout?.captured_at ||
@@ -1141,12 +1151,12 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                     </div>
                     <TravelReviewEditor
                       orderId={item.service_order_id}
-                      originAddress={travel?.address_data && typeof travel.address_data === "object" ? String((travel.address_data as Record<string, unknown>).formatted ?? "") : ""}
-                      destinationAddress={location ? `${location.street ?? ""} ${location.street_number ?? ""} · ${location.city}`.replace(/\s+/g, " ").trim() : ""}
-                      travelStartedAt={travel?.captured_at}
-                      checkedInAt={arrival?.captured_at}
-                      oneWayKm={metric?.road_distance_m == null ? null : metric.road_distance_m / 1000}
-                      routeStatus={metric?.status === "CALCULATED" ? "CALCULATED" : "PENDING"}
+                      originAddress={travelReview?.origin_address ?? (travel?.address_data && typeof travel.address_data === "object" ? String((travel.address_data as Record<string, unknown>).formatted ?? "") : "")}
+                      destinationAddress={travelReview?.destination_address ?? (location ? `${location.street ?? ""} ${location.street_number ?? ""} · ${location.city}`.replace(/\s+/g, " ").trim() : "")}
+                      travelStartedAt={travelReview?.travel_started_at ?? travel?.captured_at}
+                      checkedInAt={travelReview?.checked_in_at ?? arrival?.captured_at}
+                      oneWayKm={travelReview?.one_way_km ?? (metric?.road_distance_m == null ? null : metric.road_distance_m / 1000)}
+                      routeStatus={travelReview?.route_status ?? (metric?.status === "CALCULATED" ? "CALCULATED" : "PENDING")}
                     />
                   </div>
                   <div className="grid gap-4 px-5 py-5 text-sm md:grid-cols-2 sm:px-6">
