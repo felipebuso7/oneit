@@ -87,7 +87,6 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   section("LINHA DO TEMPO");
   text(`Aceite: ${dateTime(snapshot.accepted_at)}`); text(`Início do deslocamento: ${dateTime(snapshot.travel_started_at)}`); text(`Agendamento previsto: ${dateTime(snapshot.scheduled_at)}`); text(`Check-in: ${dateTime(snapshot.checked_in_at)}`); text(`Início do serviço: ${dateTime(snapshot.service_started_at)}`); text(`Checkout: ${dateTime(snapshot.checked_out_at)}`);
   if (snapshot.validation_submitted_at) text(`Encaminhamento para validação: ${dateTime(snapshot.validation_submitted_at)}`);
-  if (snapshot.ticket_closed_at) text(`Fechamento do chamado: ${dateTime(snapshot.ticket_closed_at)}`);
   if (snapshot.travel_started_at && snapshot.checked_in_at) text(`Tempo de deslocamento (início do deslocamento - chegada): ${duration(snapshot.travel_started_at, snapshot.checked_in_at)}`);
   if (snapshot.checked_in_at && snapshot.checked_out_at) text(`Tempo de atendimento (check-in - checkout): ${duration(snapshot.checked_in_at, snapshot.checked_out_at)}`);
   if (snapshot.ticket_opened_at && snapshot.checked_out_at) text(`Tempo total do ciclo: ${duration(snapshot.ticket_opened_at, snapshot.checked_out_at)}`);

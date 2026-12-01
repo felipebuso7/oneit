@@ -45,4 +45,10 @@ describe("RTO Field Service", () => {
     const pdf = await renderFieldServiceRtoPdf(snapshot);
     expect(pdf.byteLength).toBeGreaterThan(0);
   });
+
+  it("não renderiza fechamento administrativo no PDF", async () => {
+    const source = await import("node:fs/promises").then((fs) => fs.readFile("src/domain/reports/pdf.ts", "utf8"));
+    expect(source).not.toContain("Fechamento do chamado:");
+    expect(source).toContain("Tempo de deslocamento (início do deslocamento - chegada)");
+  });
 });
