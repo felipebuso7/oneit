@@ -5,7 +5,8 @@ alter table public.field_service_order_lpu_lines
   add column if not exists removed_by uuid references public.user_profiles(id) on delete set null,
   add column if not exists removal_reason text;
 
-update public.field_service_order_lpu_lines set original_quantity=quantity where original_quantity is null;
+-- Existing immutable rows intentionally remain untouched. RPCs use quantity as
+-- the original value when this new audit column is null.
 
 create table if not exists public.field_service_order_lpu_line_revisions (
   id uuid primary key default gen_random_uuid(),
