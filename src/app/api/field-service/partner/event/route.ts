@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { readLimitedBody } from "@/lib/http/limited-body";
 import { z } from "zod";
 import { calculateRoadDistance } from "@/lib/geo/road-routing";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 const inputSchema = z.object({
   token: z.string().min(32).max(128),
@@ -89,7 +90,15 @@ export async function POST(request: Request) {
     const point = points?.[0] as { origin_latitude: number; origin_longitude: number; destination_latitude: number; destination_longitude: number } | undefined;
     if (point) {
       const route = await calculateRoadDistance({ latitude: Number(point.origin_latitude), longitude: Number(point.origin_longitude) }, { latitude: Number(point.destination_latitude), longitude: Number(point.destination_longitude) });
-      if (route) await supabase.rpc("record_partner_road_distance", { target_token: parsed.data.token, target_code: parsed.data.code, target_distance_m: Math.round(route.distanceMeters), target_provider: route.provider, target_profile: route.profile });
+      if (route) {
+        try {
+          const admin = createAdminClient();
+          const { error: metricError } = await admin.rpc("record_partner_road_distance", { target_token: parsed.data.token, target_code: parsed.data.code, target_distance_m: Math.round(route.distanceMeters), target_provider: route.provider, target_profile: route.profile });
+          if (metricError) console.error("field_service_road_distance_persist_failed", { requestId, rpcCode: metricError.code ?? null });
+        } catch (error) {
+          console.error("field_service_road_distance_provider_not_configured", { requestId, error: error instanceof Error ? error.message : "unknown" });
+        }
+      }
     }
   }
   return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });

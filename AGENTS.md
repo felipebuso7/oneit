@@ -123,3 +123,21 @@ Preservar funcionalidades, dados produtivos, históricos operacionais, regras de
 Ao final de cada missão, executar os gates aplicáveis, criar commit rastreável, fazer push e publicar somente a versão aprovada. Mudanças abrangentes devem ser validadas inicialmente em homologação/preview. Commit, push, build local e preview não equivalem a deployment produtivo. Confirmar o commit, build/versão, domínio e smoke test efetivamente publicados. Se houver impedimento externo, registrar precisamente a causa e o recurso mínimo necessário, prosseguindo com o trabalho independente.
 
 Essas diretrizes aplicam-se permanentemente às próximas 13 missões de engenharia e evolução do ONEIT.
+
+## Critérios permanentes de qualidade visual Unslop
+
+Quando a skill `unslop` estiver disponível, toda nova interface ou transformação visual relevante deve:
+
+- partir da finalidade operacional real da tela, sem aplicar um template genérico de dashboard;
+- usar os tokens e componentes do Design System OneIT como fonte única de verdade;
+- respeitar a sequência de revisão Unslop: espaçamento, cor, ícones, copy, tipografia, layout, detalhes, visuais e movimento;
+- manter o chrome neutro, um único acento funcional e nenhum gradiente de matiz, brilho, glow, blob ou emoji decorativo;
+- ser validada nos estados carregando, vazio, erro, sucesso, foco de teclado, toque e viewport estreito;
+- possuir evidência renderizada em navegador real antes de ser classificada como homologada;
+- registrar screenshots antes/depois, testes executados, limitações e decisão visual em `docs/`.
+
+Critérios de aceite para componentes novos: tokens sem valores arbitrários, foco visível, contraste AA aplicável,
+alvo touch de pelo menos 44 px quando operacional, comportamento responsivo, estados de processamento/erro,
+sem regressão funcional e teste automatizado ou contrato visual pertinente. Código local ou build aprovado não
+substitui inspeção renderizada; bloqueios de origem, autenticação ou dispositivo devem ser registrados como
+`implementado, mas não homologado`.

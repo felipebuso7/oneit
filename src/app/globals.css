@@ -48,6 +48,23 @@
   --oneit-danger-surface: #fef2f2;
   --oneit-info: #075985;
   --oneit-info-surface: #f0f9ff;
+  /* Design System v2: semantic tokens shared by every surface. */
+  --oneit-bg: #f5f7fa;
+  --oneit-surface-raised: #edf1f5;
+  --oneit-text-primary: #10202b;
+  --oneit-text-secondary: #4e6472;
+  --oneit-text-muted: #70818c;
+  --oneit-accent: #0e9f9a;
+  --oneit-accent-strong: #087873;
+  --oneit-border-subtle: rgb(16 32 43 / 0.10);
+  --oneit-radius-control: 8px;
+  --oneit-radius-card: 12px;
+  --oneit-radius-panel: 16px;
+  --oneit-shadow-panel: 0 1px 3px rgb(16 32 43 / 0.08);
+  --oneit-focus-ring-strong: 0 0 0 3px rgb(14 159 154 / 0.28);
+  --oneit-duration-fast: 120ms;
+  --oneit-duration-standard: 180ms;
+  --oneit-ease-standard: cubic-bezier(.2, .8, .2, 1);
 }
 
 /* Guided workflow mobile: keep field actions comfortable and discoverable. */
@@ -140,6 +157,50 @@ body {
   line-height: 1.45;
 }
 
+/* Shared interaction primitives. Keep these classes small and semantic so
+   pages consume one visual source of truth instead of inventing local styles. */
+.oneit-control {
+  min-height: 40px;
+  border: 1px solid var(--oneit-border-subtle);
+  border-radius: var(--oneit-radius-control);
+  background: var(--oneit-surface);
+  color: var(--oneit-text-primary);
+  transition: border-color var(--oneit-duration-fast) var(--oneit-ease-standard),
+    box-shadow var(--oneit-duration-fast) var(--oneit-ease-standard),
+    background-color var(--oneit-duration-fast) var(--oneit-ease-standard);
+}
+.oneit-control:hover { border-color: var(--oneit-text-muted); }
+.oneit-control:focus-visible {
+  border-color: var(--oneit-accent-strong);
+  box-shadow: var(--oneit-focus-ring-strong);
+  outline: none;
+}
+.oneit-control:disabled { background: var(--oneit-surface-raised); color: var(--oneit-text-muted); cursor: not-allowed; }
+.oneit-button {
+  min-height: 36px;
+  border-radius: var(--oneit-radius-control);
+  padding: 0 16px;
+  font-weight: 600;
+  transition: background-color var(--oneit-duration-fast) var(--oneit-ease-standard),
+    border-color var(--oneit-duration-fast) var(--oneit-ease-standard),
+    color var(--oneit-duration-fast) var(--oneit-ease-standard),
+    transform var(--oneit-duration-fast) var(--oneit-ease-standard);
+}
+.oneit-button:active { transform: translateY(1px); }
+.oneit-button:disabled { cursor: not-allowed; opacity: .58; }
+.oneit-button--primary { background: var(--oneit-petrol-950); color: #fff; }
+.oneit-button--primary:hover { background: var(--oneit-petrol-900); }
+.oneit-button--secondary { border: 1px solid var(--oneit-border-subtle); background: var(--oneit-surface); color: var(--oneit-text-primary); }
+.oneit-button--secondary:hover { background: var(--oneit-surface-raised); }
+.oneit-button--danger { border: 1px solid color-mix(in srgb, var(--oneit-danger) 35%, transparent); background: var(--oneit-danger-surface); color: var(--oneit-danger); }
+.oneit-panel { border: 1px solid var(--oneit-border-subtle); border-radius: var(--oneit-radius-panel); background: var(--oneit-surface); box-shadow: var(--oneit-shadow-panel); }
+.oneit-meta { color: var(--oneit-text-muted); font-size: var(--oneit-text-sm); }
+.oneit-numeric { font-variant-numeric: tabular-nums; }
+.oneit-field { display: grid; gap: var(--oneit-space-2); }
+.oneit-field__label { color: var(--oneit-text-primary); font-size: var(--oneit-text-md); font-weight: 600; line-height: 1.35; }
+.oneit-field__hint { color: var(--oneit-text-muted); font-size: var(--oneit-text-sm); }
+.oneit-field__error { color: var(--oneit-danger); font-size: var(--oneit-text-sm); }
+
 [data-oneit-data-table] {
   table-layout: fixed;
   min-width: 0 !important;
@@ -158,10 +219,9 @@ body {
 [data-oneit-data-table] th {
   color: var(--oneit-muted);
   font-size: var(--oneit-text-xs);
-  font-weight: 700;
-  letter-spacing: .04em;
+  font-weight: 600;
+  letter-spacing: .02em;
   line-height: 1.25;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 [data-oneit-data-table] tbody tr {
@@ -235,16 +295,15 @@ textarea {
 .oneit-page-header__eyebrow {
   color: var(--oneit-petrol-700);
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: .02em;
 }
 
 .oneit-page-header__title {
   margin-top: 3px;
   color: var(--oneit-petrol-950);
   font-size: clamp(20px, 2vw, 26px);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.2;
 }
 
@@ -258,6 +317,42 @@ textarea {
 
 .oneit-page-heading-row > .oneit-page-header { flex: 1 1 auto; }
 .oneit-page-heading-row > :not(.oneit-page-header) { align-self: center; }
+
+/* Unslop pass: shared shell and common surfaces. This intentionally targets
+   existing semantic hooks so routes keep their markup and behavior. */
+.oneit-portal-sidebar,
+.oneit-demo-sidebar {
+  background: var(--oneit-petrol-950) !important;
+  border-right: 1px solid rgb(255 255 255 / 0.10);
+}
+.oneit-portal-sidebar a,
+.oneit-demo-sidebar a,
+.oneit-demo-sidebar button { border-radius: var(--oneit-radius-control); }
+.oneit-portal-sidebar a:hover,
+.oneit-demo-sidebar a:hover,
+.oneit-demo-sidebar button:hover { background: rgb(255 255 255 / 0.08); }
+.oneit-portal-sidebar a[aria-current="page"],
+.oneit-demo-sidebar a[aria-current="page"] { background: rgb(255 255 255 / 0.14); box-shadow: inset 3px 0 0 var(--oneit-accent); }
+.oneit-page-shell { padding-inline: clamp(16px, 3vw, 32px); }
+.oneit-page-shell > :is(section, form, article, div) { min-width: 0; }
+.oneit-filter-bar { border-color: var(--oneit-border-subtle); background: var(--oneit-surface); border-radius: var(--oneit-radius-card); box-shadow: none; }
+.oneit-filter-bar :is(input, select) { min-height: 40px; border-radius: var(--oneit-radius-control); }
+.oneit-card,
+.oneit-state,
+.oneit-bm-panel > :is(form, section),
+[data-oneit-data-table] { border-color: var(--oneit-border-subtle); box-shadow: var(--oneit-shadow-panel); }
+.oneit-card,
+.oneit-state { border-radius: var(--oneit-radius-card); }
+.oneit-state__icon { border-radius: var(--oneit-radius-control); }
+.oneit-btn:hover { transform: none; box-shadow: none; }
+.oneit-btn:focus-visible { box-shadow: var(--oneit-focus-ring-strong); }
+
+@media (max-width: 767px) {
+  .oneit-page-shell { padding-inline: 16px; }
+  .oneit-page-header { border-radius: var(--oneit-radius-card); }
+  .oneit-page-header__actions { width: 100%; }
+  .oneit-page-header__actions > * { flex: 1 1 auto; }
+}
 
 /* Shared layout refinements: preserve the existing information architecture while
    improving rhythm, hierarchy and small-screen action placement. */
