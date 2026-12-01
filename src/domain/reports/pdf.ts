@@ -30,6 +30,7 @@ export const fieldServiceRtoSnapshotSchema = z.object({
   evidence: z.array(z.unknown()).default([]),
   materials_used: z.array(z.object({ code: z.string(), name: z.string(), unit: z.string(), quantity: z.number() })).default([]),
   lpu_lines: z.array(z.object({ code: z.string(), description: z.string(), unit: z.string(), quantity: z.number(), unit_price: z.number(), total: z.number() })).default([]),
+  template_version: z.string().nullable().optional(),
 });
 export type FieldServiceRtoSnapshot = z.infer<typeof fieldServiceRtoSnapshotSchema>;
 

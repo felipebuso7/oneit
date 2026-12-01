@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createStorageAdmin } from "@/lib/supabase/storage-admin";
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
+export const CURRENT_RTO_TEMPLATE_VERSION = "RTO_TRAVEL_V3";
 
 export function mergeApprovedTravelLocation(approved: Record<string, unknown> | null | undefined, event: Record<string, unknown> | null) {
   if (!approved && !event) return null;
@@ -23,7 +24,7 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
     .single();
   const snapshot = report ? fieldServiceRtoSnapshotSchema.safeParse(report.snapshot) : null;
   if (error || !report || !snapshot?.success) throw new Error("RTO_SNAPSHOT_UNAVAILABLE");
-  if (report.storage_path) {
+  if (report.storage_path && snapshot.data.template_version === CURRENT_RTO_TEMPLATE_VERSION) {
     const storage = createStorageAdmin("ticket-reports");
     const { data: signed } = await storage.createSignedUrl(report.storage_path, 300);
     if (!signed?.signedUrl) throw new Error("RTO_DOWNLOAD_UNAVAILABLE");
@@ -50,7 +51,11 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
   // Approved manual travel data is authoritative. Event enrichment may add
   // coordinates/timestamps, but must never replace a validated address with a
   // location event that has no reverse-geocoded address.
-  const reportSnapshot = { ...snapshot.data, reviewer_name: reviewer.full_name.trim(), requester_name: requester?.full_name?.trim() ?? null, department_name: department?.name?.trim() ?? null, travel_location: mergeApprovedTravelLocation(snapshot.data.travel_location, eventLocation("TRAVEL_STARTED")), check_in_location: mergeApprovedTravelLocation(snapshot.data.check_in_location, eventLocation("CHECK_IN")), check_out_location: mergeApprovedTravelLocation(snapshot.data.check_out_location, eventLocation("CHECK_OUT")) };
+  if (report.storage_path && snapshot.data.template_version !== CURRENT_RTO_TEMPLATE_VERSION) {
+    const { error: resetError } = await supabase.rpc("prepare_field_service_rto_regeneration", { target_report_id: report.id });
+    if (resetError) throw new Error("RTO_REGENERATION_UNAVAILABLE");
+  }
+  const reportSnapshot = { ...snapshot.data, template_version: CURRENT_RTO_TEMPLATE_VERSION, reviewer_name: reviewer.full_name.trim(), requester_name: requester?.full_name?.trim() ?? null, department_name: department?.name?.trim() ?? null, travel_location: mergeApprovedTravelLocation(snapshot.data.travel_location, eventLocation("TRAVEL_STARTED")), check_in_location: mergeApprovedTravelLocation(snapshot.data.check_in_location, eventLocation("CHECK_IN")), check_out_location: mergeApprovedTravelLocation(snapshot.data.check_out_location, eventLocation("CHECK_OUT")) };
 
   const evidenceStorage = createStorageAdmin("ticket-evidences");
   const evidenceImages: ReportEvidenceImage[] = [];

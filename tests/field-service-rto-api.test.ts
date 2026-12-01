@@ -18,4 +18,8 @@ describe("API de RTO do Field Service", () => {
     expect(source).toContain("export async function GET");
     expect(source).toContain("RTO_NOT_FOUND");
   });
+  it("versiona e regenera documentos legados", () => {
+    expect(storage).toContain("CURRENT_RTO_TEMPLATE_VERSION");
+    expect(storage).toContain("prepare_field_service_rto_regeneration");
+  });
 });
