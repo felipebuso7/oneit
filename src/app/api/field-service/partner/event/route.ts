@@ -55,7 +55,12 @@ export async function POST(request: Request) {
       target_token: parsed.data.token,
       target_code: parsed.data.code,
     })
-    : await supabase.rpc("submit_partner_service_order_event", {
+    : parsed.data.event === "CHECK_OUT"
+      ? await supabase.rpc("complete_partner_service_order_checkout", {
+        target_token: parsed.data.token,
+        target_code: parsed.data.code,
+      })
+      : await supabase.rpc("submit_partner_service_order_event", {
       target_token: parsed.data.token,
       target_code: parsed.data.code,
       target_event: parsed.data.event,
