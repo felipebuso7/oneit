@@ -10,7 +10,7 @@ function filesUnder(root: string): string[] {
 }
 
 describe("fronteira de persistência da produção", () => {
-  it("não usa localStorage nos caminhos operacionais autenticados", () => {
+  it("usa armazenamento local somente para rascunho efêmero do atendimento", () => {
     const roots = [
       "src/app/api",
       "src/app/(portal)",
@@ -18,8 +18,11 @@ describe("fronteira de persistência da produção", () => {
       "src/lib/field-service",
       "src/components/field-service",
     ];
-    const offenders = roots.flatMap((root) => filesUnder(root).filter((path) => readFileSync(path, "utf8").includes("localStorage")));
+    const offenders = roots.flatMap((root) => filesUnder(root).filter((path) => readFileSync(path, "utf8").includes("localStorage") && !path.endsWith("partner-execution-flow.tsx")));
     expect(offenders).toEqual([]);
+    const draftSource = readFileSync("src/components/field-service/partner-execution-flow.tsx", "utf8");
+    expect(draftSource).toContain("oneit:field-draft:");
+    expect(draftSource).not.toContain("oneit:field-draft:${accessToken}");
   });
 
   it("não importa telas ou componentes demo nos caminhos operacionais autenticados", () => {

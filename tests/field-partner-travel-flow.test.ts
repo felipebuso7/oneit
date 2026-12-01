@@ -12,8 +12,8 @@ describe("deslocamento do técnico parceiro", () => {
     expect(component).toContain("Fazer checkout e enviar OS");
     expect(component).toContain("Etapa 1 de 5 · aceitar visita");
     expect(component).toContain("pelo menos 10 caracteres");
-    expect(component).toContain("if (event === \"SUBMIT\")");
-    expect(component).toContain("payload?.context?.status === \"IN_SERVICE\"");
+    expect(component).toContain('event === "SUBMIT" || event === "CHECK_OUT"');
+    expect(component).toContain('payload?.context?.status === "IN_SERVICE" || payload?.context?.status === "COMPLETED"');
     expect(component).toContain("Jornada do atendimento");
     expect(component).toContain('"Deslocamento"');
     expect(component).toContain('"Chegada e início"');
