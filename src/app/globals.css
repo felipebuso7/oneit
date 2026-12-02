@@ -1059,6 +1059,9 @@ form[action*="saveExecution"] select:focus-visible { outline: 3px solid rgba(11,
 .field-guided-nav button.is-active span { background: #0b4b78; color: #fff; }
 .field-guided-nav button small { color: #177245; font-size: 12px; }
 @media (max-width: 420px) { .field-guided-nav button { font-size: 10px; } .field-guided-nav { gap: 2px; } }
+.field-step-panel { border: 1px solid #d8e3e6; border-radius: 12px; background: #fff; padding: 20px; box-shadow: var(--oneit-shadow-panel); }
+.field-primary-action { min-height: 52px; box-shadow: 0 2px 5px rgba(8, 47, 64, .14); }
+.field-primary-action:active { transform: translateY(1px); }
 .oneit-sidebar-chevron { width: 7px; height: 7px; flex: 0 0 auto; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform var(--oneit-duration-fast) var(--oneit-ease-standard); }
 .oneit-sidebar-chevron.is-open { transform: rotate(225deg) translateY(-1px); }
 [data-oneit-shell="portal"] { box-shadow: 1px 0 4px rgb(23 35 43 / 0.04); }
