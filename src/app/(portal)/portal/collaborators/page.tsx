@@ -1,126 +1,69 @@
 import { requireUser } from "@/lib/auth/current-user";
-import {
-  addCollaboratorAlias,
-  assignCollaboratorOrganization,
-  createCollaborator,
-  createOrganizationUnit,
-  updateOrganizationUnit,
-  updateCollaborator,
-  verifyCollaboratorAlias,
-} from "./actions";
+import { createOrganizationUnit, updateCollaboratorProfile, updateOrganizationUnit, verifyCollaboratorAlias } from "./actions";
 import { OneitPageHeader } from "@/components/oneit";
 import { NewRequesterForm } from "./new-requester-form";
+import { ConfirmDeleteForm } from "./confirm-delete-form";
 
-type PageProps = { searchParams: Promise<{ message?: string; q?: string; customerId?: string; locationId?: string; status?: string }> };
-const collaboratorStatusLabel: Record<string, string> = { ACTIVE: "Ativo", INACTIVE: "Inativo" };
+type PageProps = { searchParams: Promise<{ message?: string; q?: string; customerId?: string; departmentId?: string; locationId?: string; status?: string; page?: string }> };
+type CollaboratorRow = { id: string; organization_id: string; customer_id: string | null; employee_number: string; full_name: string; status: "ACTIVE" | "INACTIVE"; phone: string | null; location_id: string | null; department_unit_id: string | null; manager_collaborator_id: string | null };
+const statusLabels: Record<CollaboratorRow["status"], string> = { ACTIVE: "Ativo", INACTIVE: "Inativo" };
 
 export default async function CollaboratorsPage({ searchParams }: PageProps) {
   const [{ supabase, user }, params] = await Promise.all([requireUser(), searchParams]);
-  const { message } = params;
-  const { data: roles } = await supabase
-    .from("user_roles")
-    .select("organization_id,role")
-    .eq("user_id", user.id)
-    .in("role", ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER", "AUDITOR"]);
+  const { data: roles } = await supabase.from("user_roles").select("organization_id,role").eq("user_id", user.id).in("role", ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER", "AUDITOR"]);
   const organizationIds = [...new Set((roles ?? []).map((role) => role.organization_id))];
   const canManage = (roles ?? []).some((role) => ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER"].includes(role.role));
   const canVerifyAlias = (roles ?? []).some((role) => ["SUPER_ADMIN", "ORG_ADMIN"].includes(role.role));
-
-  const [{ data: organizations }, { data: customers }, { data: collaborators }, { data: units }, { data: aliases }, { data: rawLocations }, { data: polos }, { data: fieldCompanies }] = await Promise.all([
-    supabase.from("organizations").select("id,display_name").in("id", organizationIds).order("display_name"),
+  const [{ data: customers }, { data: collaborators }, { data: units }, { data: aliases }, { data: locations }, { data: polos }, { data: fieldCompanies }] = await Promise.all([
     supabase.from("customers").select("id,organization_id,name").in("organization_id", organizationIds).order("name"),
-    supabase
-      .from("collaborators")
-      .select("id,organization_id,customer_id,employee_number,full_name,status,phone,location_id,department_unit_id,created_at")
-      .in("organization_id", organizationIds)
-      .order("full_name"),
-    supabase
-      .from("organization_units")
-      .select("id,organization_id,customer_id,unit_type,code,name,active")
-      .in("organization_id", organizationIds)
-      .order("name"),
-    supabase
-      .from("collaborator_email_aliases")
-      .select("id,collaborator_id,email,is_primary,verified_at,active")
-      .in("organization_id", organizationIds)
-      .eq("active", true)
-      .order("email"),
-    supabase.from("customer_locations").select("id,organization_id,customer_id,name,city").in("organization_id", organizationIds).eq("active", true).order("name"),
+    supabase.from("collaborators").select("id,organization_id,customer_id,employee_number,full_name,status,phone,location_id,department_unit_id,manager_collaborator_id").in("organization_id", organizationIds).order("full_name"),
+    supabase.from("organization_units").select("id,organization_id,customer_id,unit_type,code,name,active").in("organization_id", organizationIds).order("name"),
+    supabase.from("collaborator_email_aliases").select("id,collaborator_id,email,is_primary,verified_at,active").in("organization_id", organizationIds).eq("active", true).order("email"),
+    supabase.from("customer_locations").select("id,organization_id,customer_id,name,city,active").in("organization_id", organizationIds).eq("active", true).order("name"),
     supabase.from("field_service_polos").select("id,organization_id,company_id,name,city,operational_location_id").in("organization_id", organizationIds).eq("active", true).order("name"),
     supabase.from("field_service_companies").select("id,organization_id,legal_name,trade_name").in("organization_id", organizationIds).eq("active", true),
   ]);
-
-  const locations = rawLocations ?? [];
-  const normalizeName = (value: string) => value.trim().toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const polosForForm = (polos ?? []).map((polo) => {
-    const company = (fieldCompanies ?? []).find((item) => item.id === polo.company_id);
-    const operationalLocation = locations.find((location) => location.id === polo.operational_location_id);
-    const sameNamedLocation = locations.find((location) => location.organization_id === polo.organization_id && normalizeName(location.name) === normalizeName(polo.name) && (!polo.city || !location.city || normalizeName(location.city) === normalizeName(polo.city)));
-    const customer = (customers ?? []).find((item) => item.organization_id === polo.organization_id && company && [company.legal_name, company.trade_name].filter(Boolean).some((name) => normalizeName(name) === normalizeName(item.name)));
-    return { ...polo, customer_id: operationalLocation?.customer_id ?? sameNamedLocation?.customer_id ?? customer?.id ?? null, operational_location_id: polo.operational_location_id ?? sameNamedLocation?.id ?? null };
-  });
-  // Some older polo records were created directly as customer_locations and do not
-  // have a field_service_polos row. Include those locations so the requester form
-  // remains backed by the same operational location used by createCollaborator.
-  const poloLocationIds = new Set(polosForForm.map((polo) => polo.operational_location_id).filter(Boolean));
-  const locationOnlyPolos = locations
-    .filter((location) => !poloLocationIds.has(location.id))
-    .map((location) => ({ id: `location-${location.id}`, organization_id: location.organization_id, name: location.name, city: location.city, customer_id: location.customer_id, operational_location_id: location.id }));
-  const requesterPolos = [...polosForForm, ...locationOnlyPolos];
+  const allCollaborators = (collaborators ?? []) as CollaboratorRow[];
   const departments = (units ?? []).filter((unit) => unit.unit_type === "DEPARTMENT");
-  const filteredCollaborators = (collaborators ?? []).filter((item) => {
-    const q = params.q?.trim().toLowerCase();
-    const email = (aliases ?? []).find((alias) => alias.collaborator_id === item.id)?.email ?? "";
-    return (!q || item.full_name.toLowerCase().includes(q) || item.employee_number.toLowerCase().includes(q) || email.includes(q) || (customers ?? []).find((customer) => customer.id === item.customer_id)?.name.toLowerCase().includes(q) || locations.find((location) => location.id === item.location_id)?.name.toLowerCase().includes(q)) &&
-      (!params.customerId || item.customer_id === params.customerId) &&
-      (!params.locationId || item.location_id === params.locationId) && (!params.status || item.status === params.status);
+  const primaryEmail = new Map((aliases ?? []).filter((alias) => alias.is_primary).map((alias) => [alias.collaborator_id, alias.email]));
+  const customerName = new Map((customers ?? []).map((customer) => [customer.id, customer.name]));
+  const departmentName = new Map(departments.map((department) => [department.id, department.name]));
+  const locationName = new Map((locations ?? []).map((location) => [location.id, location.name]));
+  const normalize = (value: string) => value.trim().toLocaleLowerCase("pt-BR");
+  const q = normalize(params.q ?? "");
+  const filtered = allCollaborators.filter((item) => {
+    const searchable = [item.full_name, item.employee_number, primaryEmail.get(item.id) ?? "", customerName.get(item.customer_id ?? "") ?? "", locationName.get(item.location_id ?? "") ?? ""].map(normalize).join(" ");
+    return (!q || searchable.includes(q)) && (!params.customerId || item.customer_id === params.customerId) && (!params.departmentId || item.department_unit_id === params.departmentId) && (!params.locationId || item.location_id === params.locationId) && (!params.status || item.status === params.status);
   });
-  const primaryEmail = new Map(
-    (aliases ?? []).filter((alias) => alias.is_primary).map((alias) => [alias.collaborator_id, alias.email]),
-  );
-  const pendingAliases = (aliases ?? []).filter((alias) => !alias.verified_at);
+  const pageSize = 25;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const page = Math.min(Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1), pageCount);
+  const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const normalizeName = (value: string) => normalize(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const poloLocations = new Set((polos ?? []).map((polo) => polo.operational_location_id).filter(Boolean));
+  const requesterPolos = [
+    ...(polos ?? []).map((polo) => {
+      const company = (fieldCompanies ?? []).find((item) => item.id === polo.company_id);
+      const direct = (locations ?? []).find((location) => location.id === polo.operational_location_id);
+      const named = (locations ?? []).find((location) => location.organization_id === polo.organization_id && normalizeName(location.name) === normalizeName(polo.name) && (!polo.city || !location.city || normalizeName(location.city) === normalizeName(polo.city)));
+      const customer = (customers ?? []).find((item) => item.organization_id === polo.organization_id && company && [company.legal_name, company.trade_name].filter(Boolean).some((name) => normalizeName(name) === normalizeName(item.name)));
+      return { ...polo, customer_id: direct?.customer_id ?? named?.customer_id ?? customer?.id ?? null, operational_location_id: polo.operational_location_id ?? named?.id ?? null };
+    }),
+    ...(locations ?? []).filter((location) => !poloLocations.has(location.id)).map((location) => ({ id: `location-${location.id}`, organization_id: location.organization_id, name: location.name, city: location.city, customer_id: location.customer_id, operational_location_id: location.id })),
+  ];
+  const query = (nextPage: number) => { const next = new URLSearchParams(); for (const [key, value] of Object.entries({ q: params.q, customerId: params.customerId, departmentId: params.departmentId, locationId: params.locationId, status: params.status })) if (value) next.set(key, value); if (nextPage > 1) next.set("page", String(nextPage)); const encoded = next.toString(); return encoded ? `/portal/collaborators?${encoded}` : "/portal/collaborators"; };
 
-  return (
-    <main className="mx-auto max-w-7xl space-y-6 p-5 sm:p-8">
-      <OneitPageHeader eyebrow="Configurações · Organização" title="Solicitantes e colaboradores" description="Cadastre pessoas, e-mails e vínculos organizacionais usados na abertura e no acompanhamento dos chamados." />
-
-      {message ? <p role="status" className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">{message}</p> : null}
-
-      {!canManage ? (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          Seu perfil possui acesso somente de consulta a esta área.
-        </p>
-      ) : (
-        <section className="grid gap-4 xl:grid-cols-3">
-          <NewRequesterForm customers={customers ?? []} departments={departments} polos={requesterPolos} collaborators={collaborators ?? []} />
-
-          <form action={createOrganizationUnit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="font-semibold text-slate-950">Novo departamento</h2>
-            <select name="customerId" required aria-label="Cliente do departamento" className="w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Cliente</option>{(customers ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select>
-            <input name="name" required maxLength={180} placeholder="Nome do departamento" aria-label="Nome do departamento" className="w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" />
-            <p className="text-xs text-slate-500">O departamento ficará vinculado ao cliente selecionado.</p>
-            <button className="rounded bg-sky-950 px-3 py-2 text-sm font-semibold text-white">Criar departamento</button>
-          </form>
-
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600"><strong className="text-slate-900">Vínculos no cadastro</strong><p className="mt-1">O e-mail principal, o polo e o gestor imediato são definidos no cadastro do solicitante. E-mails adicionais não são necessários para a operação.</p></div>
-        </section>
-      )}
-
-      <form className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-[1fr_220px_220px_180px_auto]" method="get"><input name="q" defaultValue={params.q ?? ""} placeholder="Buscar por nome, e-mail, empresa ou polo" className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"/><select name="customerId" defaultValue={params.customerId ?? ""} className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Todas as empresas</option>{(customers ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select><select name="locationId" defaultValue={params.locationId ?? ""} className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Todos os polos</option>{(locations ?? []).filter((location) => !params.customerId || (collaborators ?? []).some((item) => item.customer_id === params.customerId && item.location_id === location.id)).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select><select name="status" defaultValue={params.status ?? ""} className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Todos os status</option><option value="ACTIVE">Ativos</option><option value="INACTIVE">Inativos</option></select><button className="rounded bg-sky-950 px-3 py-2 text-sm font-semibold text-white">Filtrar</button></form>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="font-semibold text-slate-950">Departamentos cadastrados</h2><p className="mt-1 text-sm text-slate-500">Cada departamento aparece vinculado à empresa cliente e pode ser editado ou inativado.</p><div className="mt-3 divide-y divide-slate-200">{departments.map((unit) => <details key={unit.id} className="py-3"><summary className="cursor-pointer font-medium text-slate-800">{unit.name} · {(customers ?? []).find((customer) => customer.id === unit.customer_id)?.name ?? "Empresa não identificada"} <span className="ml-2 text-xs text-slate-500">{unit.active ? "Ativo" : "Inativo"}</span></summary><form action={updateOrganizationUnit} className="mt-3 grid gap-2 sm:grid-cols-[1fr_180px_auto]"><input type="hidden" name="unitId" value={unit.id} /><input type="hidden" name="code" value={unit.code} /><input name="name" defaultValue={unit.name} aria-label="Nome do departamento" className="rounded border border-slate-300 p-2 text-sm" /><select name="active" defaultValue={unit.active ? "true" : "false"} aria-label="Status do departamento" className="rounded border border-slate-300 p-2 text-sm"><option value="true">Ativo</option><option value="false">Inativo</option></select><button className="rounded bg-sky-950 px-3 py-2 text-sm font-semibold text-white">Salvar alteração</button></form></details>)}{!departments.length && <p className="py-5 text-sm text-slate-500">Nenhum departamento cadastrado.</p>}</div></section>
-
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="mb-3 flex flex-wrap gap-4 text-sm text-slate-600"><span>Total: <strong>{collaborators?.length ?? 0}</strong></span><span>Ativos: <strong>{(collaborators ?? []).filter((item) => item.status === "ACTIVE").length}</strong></span><span>Inativos: <strong>{(collaborators ?? []).filter((item) => item.status === "INACTIVE").length}</strong></span></div><h2 className="font-semibold text-slate-950">Solicitantes cadastrados</h2>
-        <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="p-2">Nome</th><th className="p-2">Departamento</th><th className="p-2">Polo</th><th className="p-2">E-mail principal</th><th className="p-2">Status</th><th className="p-2">Ação</th></tr></thead><tbody>{filteredCollaborators.map((collaborator) => <tr key={collaborator.id} className="border-t border-slate-200 text-slate-700"><td className="p-2">{collaborator.full_name}</td><td className="p-2">{departments.find((department) => department.id === collaborator.department_unit_id)?.name ?? "—"}</td><td className="p-2">{locations.find((location) => location.id === collaborator.location_id)?.name ?? "—"}</td><td className="p-2">{primaryEmail.get(collaborator.id) ?? "—"}</td><td className="p-2">{collaboratorStatusLabel[collaborator.status] ?? collaborator.status}</td><td className="p-2"><details><summary className="cursor-pointer text-sky-900">Editar solicitante</summary><form action={updateCollaborator} className="mt-2 grid min-w-64 gap-2 rounded border border-slate-200 bg-slate-50 p-3"><input type="hidden" name="collaboratorId" value={collaborator.id} /><input type="hidden" name="organizationId" value={collaborator.organization_id} /><input type="hidden" name="employeeNumber" value={collaborator.employee_number ?? ""} /><input name="fullName" required maxLength={240} defaultValue={collaborator.full_name} aria-label="Nome completo" className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" /><select name="status" defaultValue={collaborator.status} aria-label="Status" className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="ACTIVE">Ativo</option><option value="INACTIVE">Inativo</option></select><textarea name="inactiveReason" minLength={3} placeholder="Motivo (obrigatório ao inativar)" aria-label="Motivo da inativação" className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" /><button className="rounded bg-sky-950 px-3 py-2 text-sm font-semibold text-white">Salvar</button></form></details></td></tr>)}</tbody></table></div>
-      </section>
-
-      {pendingAliases.length > 0 ? (
-        <section className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-          <h2 className="font-semibold text-amber-950">E-mails aguardando verificação</h2>
-          <ul className="mt-3 space-y-2">{pendingAliases.map((alias) => <li key={alias.id} className="flex flex-wrap items-center justify-between gap-3 rounded bg-white p-2 text-sm text-slate-700"><span>{alias.email}</span>{canVerifyAlias ? <form action={verifyCollaboratorAlias}><input type="hidden" name="aliasId" value={alias.id} /><button className="rounded border border-amber-600 px-2 py-1 text-amber-950">Confirmar verificação manual</button></form> : <span className="text-xs text-amber-800">Aguardando administrador</span>}</li>)}</ul>
-        </section>
-      ) : null}
-    </main>
-  );
+  return <main className="mx-auto max-w-7xl space-y-6 p-5 sm:p-8">
+    <OneitPageHeader eyebrow="Configurações · Organização" title="Solicitantes e colaboradores" description="Cadastre, edite, inative e consulte os solicitantes usados na abertura e no acompanhamento dos chamados." />
+    {params.message ? <p role="status" className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">{params.message}</p> : null}
+    {!canManage ? <p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Seu perfil possui acesso somente de consulta a esta área.</p> : <section className="grid gap-4 xl:grid-cols-3">
+      <NewRequesterForm customers={customers ?? []} departments={departments} polos={requesterPolos} collaborators={allCollaborators} />
+      <form action={createOrganizationUnit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="font-semibold text-slate-950">Novo departamento</h2><select name="customerId" required aria-label="Cliente do departamento" className="w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Cliente</option>{(customers ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select><input name="name" required maxLength={180} placeholder="Nome do departamento" aria-label="Nome do departamento" className="w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" /><button className="rounded bg-sky-950 px-3 py-2 text-sm font-semibold text-white">Criar departamento</button></form>
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600"><strong className="text-slate-900">Cadastro protegido</strong><p className="mt-1">Alterações e inativações são autorizadas no servidor e registradas em auditoria. A exclusão definitiva só é permitida quando não existem vínculos.</p></div>
+    </section>}
+    <form className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-[1fr_190px_190px_190px_160px_auto]" method="get"><input name="q" defaultValue={params.q ?? ""} placeholder="Buscar por nome, e-mail, empresa ou polo" aria-label="Buscar solicitantes" className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" /><select name="customerId" defaultValue={params.customerId ?? ""} aria-label="Filtrar por empresa" className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Todas as empresas</option>{(customers ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select><select name="departmentId" defaultValue={params.departmentId ?? ""} aria-label="Filtrar por departamento" className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Todos os departamentos</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select><select name="locationId" defaultValue={params.locationId ?? ""} aria-label="Filtrar por polo" className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Todos os polos</option>{(locations ?? []).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select><select name="status" defaultValue={params.status ?? ""} aria-label="Filtrar por status" className="rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Todos os status</option><option value="ACTIVE">Ativos</option><option value="INACTIVE">Inativos</option></select><button className="rounded bg-sky-950 px-3 py-2 text-sm font-semibold text-white">Filtrar</button></form>
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><div className="mb-3 flex flex-wrap gap-4 text-sm text-slate-600"><span>Resultados: <strong>{filtered.length}</strong></span><span>Página <strong>{page}</strong> de <strong>{pageCount}</strong></span></div><h2 className="font-semibold text-slate-950">Solicitantes cadastrados</h2><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[1100px] text-left text-sm"><thead className="bg-slate-50 text-slate-600"><tr><th className="p-2">Nome</th><th className="p-2">Empresa</th><th className="p-2">Departamento</th><th className="p-2">Polo</th><th className="p-2">E-mail principal</th><th className="p-2">Status</th><th className="p-2">Ações</th></tr></thead><tbody>{visible.map((collaborator) => <tr key={collaborator.id} className="border-t border-slate-200 align-top text-slate-700"><td className="p-2 font-medium text-slate-900">{collaborator.full_name}<span className="block text-xs font-normal text-slate-500">Matrícula: {collaborator.employee_number}</span></td><td className="p-2">{customerName.get(collaborator.customer_id ?? "") ?? "—"}</td><td className="p-2">{departmentName.get(collaborator.department_unit_id ?? "") ?? "—"}</td><td className="p-2">{locationName.get(collaborator.location_id ?? "") ?? "—"}</td><td className="p-2">{primaryEmail.get(collaborator.id) ?? "—"}<span className="block text-xs text-slate-500">{collaborator.phone ?? "Sem telefone"}</span></td><td className="p-2">{statusLabels[collaborator.status]}</td><td className="p-2"><details><summary className="cursor-pointer text-sky-900">Editar</summary><form action={updateCollaboratorProfile} className="mt-2 grid min-w-[360px] gap-2 rounded border border-slate-200 bg-slate-50 p-3"><input type="hidden" name="collaboratorId" value={collaborator.id} /><label className="text-xs font-medium">Nome<input name="fullName" required maxLength={240} defaultValue={collaborator.full_name} className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" /></label><label className="text-xs font-medium">Matrícula<input name="employeeNumber" required maxLength={100} defaultValue={collaborator.employee_number} className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" /></label><label className="text-xs font-medium">E-mail principal<input name="primaryEmail" type="email" defaultValue={primaryEmail.get(collaborator.id) ?? ""} className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" /></label><label className="text-xs font-medium">Telefone<input name="phone" defaultValue={collaborator.phone ?? ""} className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" /></label><label className="text-xs font-medium">Empresa<select name="customerId" defaultValue={collaborator.customer_id ?? ""} className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Sem empresa</option>{(customers ?? []).map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}</select></label><label className="text-xs font-medium">Departamento<select name="departmentUnitId" defaultValue={collaborator.department_unit_id ?? ""} className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Sem departamento</option>{departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label><label className="text-xs font-medium">Polo<select name="locationId" defaultValue={collaborator.location_id ?? ""} className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Sem polo</option>{(locations ?? []).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label><label className="text-xs font-medium">Gestor imediato<select name="managerCollaboratorId" defaultValue={collaborator.manager_collaborator_id ?? ""} className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="">Sem gestor</option>{allCollaborators.filter((manager) => manager.id !== collaborator.id && manager.status === "ACTIVE").map((manager) => <option key={manager.id} value={manager.id}>{manager.full_name}</option>)}</select></label><label className="text-xs font-medium">Status<select name="status" defaultValue={collaborator.status} className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900"><option value="ACTIVE">Ativo</option><option value="INACTIVE">Inativo</option></select></label><label className="text-xs font-medium">Motivo da inativação<textarea name="inactiveReason" minLength={3} placeholder="Obrigatório ao inativar" className="mt-1 w-full rounded border border-slate-300 bg-white p-2 text-sm text-slate-900" /></label><button className="rounded bg-sky-950 px-3 py-2 text-sm font-semibold text-white">Salvar alterações</button></form><ConfirmDeleteForm collaboratorId={collaborator.id} /></details></td></tr>)}</tbody></table></div>{filtered.length === 0 ? <p className="py-6 text-sm text-slate-500">Nenhum solicitante corresponde aos filtros.</p> : null}<nav aria-label="Paginação" className="mt-4 flex gap-2 text-sm">{page > 1 ? <a className="rounded border border-slate-300 px-3 py-2 text-slate-800" href={query(page - 1)}>Anterior</a> : null}{page < pageCount ? <a className="rounded border border-slate-300 px-3 py-2 text-slate-800" href={query(page + 1)}>Próxima</a> : null}</nav></section>
+    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><h2 className="font-semibold text-slate-950">Departamentos cadastrados</h2><div className="mt-3 divide-y divide-slate-200">{departments.map((unit) => <details key={unit.id} className="py-3"><summary className="cursor-pointer font-medium text-slate-800">{unit.name} · {customerName.get(unit.customer_id) ?? "Empresa não identificada"}<span className="ml-2 text-xs text-slate-500">{unit.active ? "Ativo" : "Inativo"}</span></summary><form action={updateOrganizationUnit} className="mt-3 grid gap-2 sm:grid-cols-[1fr_180px_auto]"><input type="hidden" name="unitId" value={unit.id} /><input type="hidden" name="code" value={unit.code} /><input name="name" defaultValue={unit.name} aria-label="Nome do departamento" className="rounded border border-slate-300 p-2 text-sm" /><select name="active" defaultValue={unit.active ? "true" : "false"} aria-label="Status do departamento" className="rounded border border-slate-300 p-2 text-sm"><option value="true">Ativo</option><option value="false">Inativo</option></select><button className="rounded bg-sky-950 px-3 py-2 text-sm font-semibold text-white">Salvar alteração</button></form></details>)}{!departments.length ? <p className="py-5 text-sm text-slate-500">Nenhum departamento cadastrado.</p> : null}</div></section>
+    {(aliases ?? []).some((alias) => !alias.verified_at) ? <section className="rounded-xl border border-amber-200 bg-amber-50 p-4"><h2 className="font-semibold text-amber-950">E-mails aguardando verificação</h2><ul className="mt-3 space-y-2">{(aliases ?? []).filter((alias) => !alias.verified_at).map((alias) => <li key={alias.id} className="flex flex-wrap items-center justify-between gap-3 rounded bg-white p-2 text-sm text-slate-700"><span>{alias.email}</span>{canVerifyAlias ? <form action={verifyCollaboratorAlias}><input type="hidden" name="aliasId" value={alias.id} /><button className="rounded border border-amber-600 px-2 py-1 text-amber-950">Confirmar verificação manual</button></form> : <span className="text-xs text-amber-800">Aguardando administrador</span>}</li>)}</ul></section> : null}
+  </main>;
 }
