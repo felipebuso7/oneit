@@ -173,7 +173,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
         return;
       }
-      const result = await response.json() as { success?: boolean; persisted?: boolean; requestId?: string; dispatch?: { service_order_id?: string; order_number?: string; route_stop_id?: string }; accessUrl?: string; messageText?: string };
+      const result = await response.json() as { success?: boolean; persisted?: boolean; metadataPersisted?: boolean; requestId?: string; dispatch?: { service_order_id?: string; order_number?: string; route_stop_id?: string }; accessUrl?: string; messageText?: string };
       if (result.success !== true || result.persisted !== true) {
         if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
         setMessage(`O servidor não confirmou a persistência do despacho.${result.requestId ? ` [requestId ${result.requestId}]` : ""}`);
@@ -189,10 +189,13 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       if (!accessUrl && result.dispatch?.service_order_id) {
         try {
           const accessResponse = await fetchWithTimeout("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: result.dispatch.service_order_id, validForMinutes: 480 }) }, 12000);
-          const accessPayload = await accessResponse.json().catch(() => ({})) as { access?: { token?: string; code?: string } };
+          const accessPayload = await accessResponse.json().catch(() => ({})) as { access?: { token?: string; code?: string }; code?: string; requestId?: string; phase?: string; diagnosticCode?: string };
           if (accessResponse.ok && accessPayload.access?.token && accessPayload.access.code) {
             accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(accessPayload.access.token)}&code=${encodeURIComponent(accessPayload.access.code)}`;
             accessCode = accessPayload.access.code;
+          } else if (!accessResponse.ok) {
+            const detail = [accessPayload.code, accessPayload.requestId ? `requestId ${accessPayload.requestId}` : null, accessPayload.phase, accessPayload.diagnosticCode ? `db ${accessPayload.diagnosticCode}` : null].filter(Boolean).join(" · ");
+            setMessage(`A visita foi registrada, mas o acesso seguro não foi gerado${detail ? ` (${detail})` : ""}.`);
           }
         } catch { /* O despacho já foi persistido; a geração do acesso pode ser refeita pelo gestor. */ }
       }
@@ -216,10 +219,10 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
             if (!navigator.clipboard?.writeText) throw new Error("CLIPBOARD_UNAVAILABLE");
             await navigator.clipboard.writeText(body);
             setManualMessageCopied(true);
-            setMessage("Despacho salvo. Mensagem copiada. Ela ainda não foi enviada pelo WhatsApp.");
+            setMessage(`Despacho salvo${result.metadataPersisted === false ? " (metadados de entrega legados não disponíveis)" : ""}. Mensagem copiada. Ela ainda não foi enviada pelo WhatsApp.`);
           } catch {
             window.setTimeout(() => manualMessageRef.current?.select(), 0);
-            setMessage("Despacho salvo. Não foi possível copiar automaticamente; use o campo abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp.");
+            setMessage(`Despacho salvo${result.metadataPersisted === false ? " (metadados de entrega legados não disponíveis)" : ""}. Não foi possível copiar automaticamente; use o campo abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp.`);
           }
         } else {
           const opened = openWhatsAppConversation(url, whatsappPopup);

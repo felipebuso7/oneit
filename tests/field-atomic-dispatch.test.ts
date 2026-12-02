@@ -46,6 +46,20 @@ describe("despacho transacional de Field", () => {
     expect(component).not.toContain('window.open("about:blank")');
   });
 
+  it("recupera timeout após commit e não repete o despacho", () => {
+    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    expect(api).toContain("ORDER_ALREADY_EXISTS");
+    expect(api).toContain("ORDER_ALREADY_ASSIGNED_DIFFERENTLY");
+    expect(api).toContain("sameAssignment");
+  });
+
+  it("mantém compatibilidade explícita com schema legado sem esconder erro de autorização", () => {
+    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    expect(api).toContain("isLegacySchemaError");
+    expect(api).toContain("metadataPersisted");
+    expect(api).toContain("DISPATCH_METADATA_UNAVAILABLE");
+  });
+
   it("usa o mesmo contrato de modo automático aceito pela API", () => {
     const component = readFileSync("src/app/(portal)/portal/field-service/dispatch-workspace.tsx", "utf8");
     expect(component).toContain('dispatch(mode: "automatic" | "manual")');
@@ -68,6 +82,6 @@ describe("despacho transacional de Field", () => {
     const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
     expect(api).toContain("const isPartnerTechnician = technicianMapping?.technician_type === \"partner\";");
     expect(api).toContain("Internal technicians use the stable seven-argument operational RPC");
-    expect(api).toContain("column .*\\b(operational_technician_id|technician_type)\\b.*does not exist");
+    expect(api).toContain("isLegacySchemaError(technicianMappingError)");
   });
 });

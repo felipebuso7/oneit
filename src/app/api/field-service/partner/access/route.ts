@@ -9,23 +9,23 @@ const schema = z.object({
   validForMinutes: z.number().int().min(15).max(10_080).default(480),
 });
 
-const reply = (status: number, code: string) => Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
+const reply = (status: number, code: string, requestId: string, extra: Record<string, unknown> = {}) => Response.json({ success: false, code, requestId, ...extra }, { status, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
 
 /** Emite um único acesso temporário para a OS. A função do banco revoga o link anterior. */
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
-  if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED");
-  if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED");
+  if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED", requestId, { phase: "origin" });
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED", requestId, { phase: "content_type" });
   const raw = await readLimitedBody(request, 2 * 1024);
-  if (raw === null) return reply(413, "PAYLOAD_TOO_LARGE");
+  if (raw === null) return reply(413, "PAYLOAD_TOO_LARGE", requestId, { phase: "body" });
   let input: unknown;
-  try { input = JSON.parse(raw); } catch { return reply(400, "INVALID_JSON"); }
+  try { input = JSON.parse(raw); } catch { return reply(400, "INVALID_JSON", requestId, { phase: "json" }); }
   const parsed = schema.safeParse(input);
-  if (!parsed.success) return reply(400, "INVALID_PARTNER_ACCESS");
+  if (!parsed.success) return reply(400, "INVALID_PARTNER_ACCESS", requestId, { phase: "validation" });
 
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getUser();
-  if (authError || !auth.user) return reply(401, "AUTH_REQUIRED");
+  if (authError || !auth.user) return reply(401, "AUTH_REQUIRED", requestId, { phase: "authentication" });
 
   const { data, error } = await supabase.rpc("create_service_order_partner_access", {
     target_service_order_id: parsed.data.serviceOrderId,
@@ -45,9 +45,9 @@ export async function POST(request: Request) {
       message,
       serviceOrderId: parsed.data.serviceOrderId,
     });
-    if (message.includes("NOT_AUTHORIZED")) return reply(403, "PARTNER_ACCESS_NOT_AUTHORIZED");
-    if (message.includes("INVALID_ORDER_STATE")) return reply(409, "PARTNER_ACCESS_INVALID_ORDER_STATE");
-    return reply(503, "PARTNER_ACCESS_DATABASE_ERROR");
+    if (message.includes("NOT_AUTHORIZED")) return reply(403, "PARTNER_ACCESS_NOT_AUTHORIZED", requestId, { phase: "access_rpc", diagnosticCode: error?.code ?? "RPC_ERROR" });
+    if (message.includes("INVALID_ORDER_STATE")) return reply(409, "PARTNER_ACCESS_INVALID_ORDER_STATE", requestId, { phase: "access_rpc", diagnosticCode: error?.code ?? "RPC_ERROR" });
+    return reply(503, "PARTNER_ACCESS_DATABASE_ERROR", requestId, { phase: "access_rpc", diagnosticCode: error?.code ?? "RPC_ERROR" });
   }
   return Response.json({
     access: {
