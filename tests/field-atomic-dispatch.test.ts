@@ -63,4 +63,11 @@ describe("despacho transacional de Field", () => {
     expect(api).toContain('phase: "message_generation"');
     expect(api).toContain('DISPATCH_INTERNAL_ERROR');
   });
+
+  it("não acopla despacho interno à RPC opcional de parceiro", () => {
+    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    expect(api).toContain("const isPartnerTechnician = technicianMapping?.technician_type === \"partner\";");
+    expect(api).toContain("Internal technicians use the stable seven-argument operational RPC");
+    expect(api).toContain("column .*\\b(operational_technician_id|technician_type)\\b.*does not exist");
+  });
 });

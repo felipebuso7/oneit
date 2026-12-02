@@ -99,7 +99,7 @@ async function dispatchPost(request: Request, requestId: string) {
 
   const { data: technicianMapping, error: technicianMappingError } = await supabase
     .from("field_service_technicians")
-    .select("id, active")
+    .select("id, active, technician_type")
     .eq("organization_id", ticketReference.organization_id)
     .eq("operational_technician_id", value.technicianId)
     .maybeSingle();
@@ -108,11 +108,12 @@ async function dispatchPost(request: Request, requestId: string) {
     console.error("[field-service/dispatch] technician mapping lookup failed", { requestId, code: technicianMappingError.code, message });
     // Older production databases may not have the additive mapping table yet.
     // In that case the atomic dispatch RPC remains the source of truth.
-    if (!/relation .*field_service_technicians.*does not exist|column .*operational_technician_id.*does not exist/i.test(message)) {
+    if (!/relation .*field_service_technicians.*does not exist|column .*\b(operational_technician_id|technician_type)\b.*does not exist/i.test(message)) {
       return reply(503, "DISPATCH_MAPPING_UNAVAILABLE", requestId, { phase: "technician_mapping", persisted: false });
     }
   }
   if (technicianMapping && !technicianMapping.active) return reply(422, "DISPATCH_REFERENCE_INVALID", requestId, { phase: "technician_mapping", persisted: false });
+  const isPartnerTechnician = technicianMapping?.technician_type === "partner";
   if (value.deliveryMode === "manual" && !whatsappRecipient(value.partnerWhatsapp ?? operationalTechnician.phone ?? "")) return reply(422, "DISPATCH_PHONE_REQUIRED", requestId, { phase: "message_validation", persisted: false });
   if (value.idempotencyKey) {
     const { data: existingByKey, error: existingByKeyError } = await supabase
@@ -135,21 +136,36 @@ async function dispatchPost(request: Request, requestId: string) {
   // remains restricted to its owner/admin workflow. An explicit inactive
   // mapping is still respected above.
 
-  let { data, error } = await supabase.rpc("dispatch_ticket_to_field", {
-    target_ticket_id: value.ticketId,
-    target_technician_id: value.technicianId,
-    target_location_id: value.locationId,
-    target_planned_start_at: value.plannedStartAt,
-    target_planned_end_at: value.plannedEndAt,
-    target_local_contact_name: value.localContactName ?? null,
-    target_local_contact_phone: value.localContactPhone ?? null,
-    target_partner_whatsapp: value.partnerWhatsapp ?? null,
-    target_partner_order_number: value.partnerOrderNumber ?? null,
-  });
+  // Internal technicians use the stable seven-argument operational RPC. The
+  // partner extension is additive and is only required when the official
+  // mapping says that this assignment is a partner assignment. This keeps a
+  // normal dispatch independent from an optional partner migration in a
+  // partially rolled-out production schema.
+  let { data, error } = isPartnerTechnician
+    ? await supabase.rpc("dispatch_ticket_to_field", {
+        target_ticket_id: value.ticketId,
+        target_technician_id: value.technicianId,
+        target_location_id: value.locationId,
+        target_planned_start_at: value.plannedStartAt,
+        target_planned_end_at: value.plannedEndAt,
+        target_local_contact_name: value.localContactName ?? null,
+        target_local_contact_phone: value.localContactPhone ?? null,
+        target_partner_whatsapp: value.partnerWhatsapp ?? null,
+        target_partner_order_number: value.partnerOrderNumber ?? null,
+      })
+    : await supabase.rpc("dispatch_ticket_to_field", {
+        target_ticket_id: value.ticketId,
+        target_technician_id: value.technicianId,
+        target_location_id: value.locationId,
+        target_planned_start_at: value.plannedStartAt,
+        target_planned_end_at: value.plannedEndAt,
+        target_local_contact_name: value.localContactName ?? null,
+        target_local_contact_phone: value.localContactPhone ?? null,
+      });
   // Keep dispatch operational while an older production database still has
   // the pre-partner seven-argument RPC installed. The additive migration will
   // switch this path back to the full payload automatically.
-  if (error && /function .*dispatch_ticket_to_field.*does not exist|could not find the function/i.test(error.message)) {
+  if (isPartnerTechnician && error && /function .*dispatch_ticket_to_field.*does not exist|could not find the function|schema cache|PGRST202/i.test(`${error.code ?? ""} ${error.message ?? ""}`)) {
     const legacy = await supabase.rpc("dispatch_ticket_to_field", {
       target_ticket_id: value.ticketId,
       target_technician_id: value.technicianId,
