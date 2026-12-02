@@ -33,6 +33,16 @@ const dispatchErrors: Record<string, string> = {
   PARTNER_WHATSAPP_REQUIRED: "Informe o WhatsApp do técnico parceiro para encaminhar este atendimento.",
 };
 
+async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = 20000) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export function DispatchWorkspace({ tickets, orders, technicians, locations, locationContacts, pendingReviews, unlinkedTechnicians, unavailableTechnicians, initialTicketId }: Props) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(initialTicketId ?? null);
@@ -104,7 +114,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     setSubmitting(true);
     setMessage("");
     try {
-      const response = await fetch("/api/field-service/dispatch", {
+      const response = await fetchWithTimeout("/api/field-service/dispatch", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ticketId: selected.id,
@@ -132,7 +142,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       let accessCode: string | null = null;
       if (result.dispatch?.service_order_id) {
         try {
-          const accessResponse = await fetch("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: result.dispatch.service_order_id, validForMinutes: 480 }) });
+          const accessResponse = await fetchWithTimeout("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: result.dispatch.service_order_id, validForMinutes: 480 }) }, 12000);
           const accessPayload = await accessResponse.json().catch(() => ({})) as { access?: { token?: string; code?: string } };
           if (accessResponse.ok && accessPayload.access?.token && accessPayload.access.code) {
             accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(accessPayload.access.token)}&code=${encodeURIComponent(accessPayload.access.code)}`;
@@ -163,7 +173,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setSelectedId(null);
       router.refresh();
     } catch {
-      setMessage("Não foi possível conectar ao servidor. Confira a conexão e tente novamente.");
+      setMessage("Não foi possível concluir o despacho agora. A operação não foi confirmada; verifique a conexão e tente novamente.");
     } finally {
       setSubmitting(false);
     }
