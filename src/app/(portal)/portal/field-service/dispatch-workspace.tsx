@@ -137,13 +137,16 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     // Open the automatic target synchronously with the user gesture. If the
     // browser blocks it, openWhatsAppConversation() falls back to this tab
     // after the server confirms persistence.
-    const whatsappPopup = mode === "whatsapp" ? window.open("about:blank", "_blank", "noopener,noreferrer") : null;
+    // Keep a live WindowProxy so the user-gesture popup can be navigated after
+    // the server confirms persistence. `noopener` makes Chrome return null,
+    // leaving an uncontrollable about:blank tab behind.
+    const whatsappPopup = mode === "whatsapp" ? window.open("about:blank", "_blank") : null;
     setSubmitting(true);
     setDispatchPhase("saving");
     setMessage("");
     setManualMessage(null);
     setManualMessageCopied(false);
-    const idempotencyKey = mode === "manual" ? `${selected.id}:${technicianId}:${scheduledDate}:${shift}` : undefined;
+    const idempotencyKey = `${selected.id}:${technicianId}:${scheduledDate}:${shift}`;
     try {
       const response = await fetchWithTimeout("/api/field-service/dispatch", {
         method: "POST", headers: { "Content-Type": "application/json" },

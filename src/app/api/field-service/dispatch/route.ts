@@ -25,7 +25,10 @@ async function prepareManualMessage(supabase: Awaited<ReturnType<typeof createCl
   const { data: accessData, error: accessError } = await supabase.rpc("create_service_order_partner_access", { target_service_order_id: serviceOrderId, target_supplier_id: null, target_valid_for_minutes: 480 });
   const access = Array.isArray(accessData) ? accessData[0] : null;
   if (accessError || !access?.access_token || !access.access_code) return { error: "PARTNER_ACCESS_DATABASE_ERROR" as const };
-  const { data: location, error: locationError } = await supabase.from("locations").select("name,street,street_number,complement,district,postal_code,city,state_code").eq("id", locationId).maybeSingle();
+  // The canonical dispatch location table is customer_locations. The old
+  // `locations` relation is not installed in production and made every
+  // manual fallback fail after the dispatch itself had already completed.
+  const { data: location, error: locationError } = await supabase.from("customer_locations").select("name,street,street_number,complement,district,postal_code,city,state_code").eq("id", locationId).maybeSingle();
   if (locationError) return { error: "DISPATCH_DATABASE_ERROR" as const };
   const phone = whatsappRecipient(partnerWhatsapp || technician.phone || "");
   if (!phone) return { error: "DISPATCH_PHONE_REQUIRED" as const };
@@ -50,9 +53,13 @@ export async function POST(request: Request) {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError || !auth.user) return reply(401, "AUTH_REQUIRED", requestId);
   const value = parsed.data;
+  // requester_contact_name is optional legacy data and is absent from some
+  // production schemas. Keep the dispatch contract on columns that exist in
+  // the deployed schema; the message builder already treats the name as
+  // optional while requester_contact_phone remains available.
   const { data: ticketReference, error: ticketReferenceError } = await supabase
     .from("tickets")
-    .select("organization_id,ticket_number,title,requester_contact_name,requester_contact_phone")
+    .select("organization_id,ticket_number,title,requester_contact_phone")
     .eq("id", value.ticketId)
     .maybeSingle();
   if (ticketReferenceError || !ticketReference) return reply(409, "DISPATCH_STATE_CONFLICT", requestId);
@@ -148,10 +155,10 @@ export async function POST(request: Request) {
     if (message.includes("PARTNER_WHATSAPP_REQUIRED")) return reply(422, "PARTNER_WHATSAPP_REQUIRED", requestId);
     return reply(503, "DISPATCH_DATABASE_ERROR", requestId);
   }
-  if (value.deliveryMode === "manual" && dispatch.service_order_id) {
+  if (dispatch.service_order_id) {
     const { data: metadataRow, error: metadataError } = await supabase.from("service_orders").update({
-      dispatch_delivery_mode: "manual",
-      dispatch_message_status: "pending_manual_send",
+      dispatch_delivery_mode: value.deliveryMode,
+      dispatch_message_status: value.deliveryMode === "manual" ? "pending_manual_send" : "automatic_send_failed",
       dispatch_request_id: value.idempotencyKey ?? requestId,
       dispatch_message_template_version: "field-service-whatsapp-v1",
     }).eq("id", dispatch.service_order_id).eq("organization_id", ticketReference.organization_id).select("id").maybeSingle();
@@ -159,10 +166,12 @@ export async function POST(request: Request) {
       console.error("[field-service/dispatch] manual delivery metadata failed", { requestId, code: metadataError?.code, message: metadataError?.message ?? "No row was updated (RLS or stale service order)", serviceOrderId: dispatch.service_order_id });
       return reply(503, "DISPATCH_METADATA_UNAVAILABLE", requestId);
     }
-    const manual = await prepareManualMessage(supabase, request, dispatch.service_order_id, ticketReference, operationalTechnician, value.locationId, value.plannedStartAt, value.partnerWhatsapp ?? null, value.partnerOrderNumber ?? null, dispatch.order_number);
-    if (manual.error) return reply(manual.error === "DISPATCH_PHONE_REQUIRED" ? 422 : 503, manual.error, requestId);
-    await supabase.from("audit_logs").insert({ organization_id: ticketReference.organization_id, actor_id: auth.user.id, action: "FIELD_DISPATCH_MANUAL_DELIVERY", entity_type: "service_order", entity_id: dispatch.service_order_id, after_value: { delivery_mode: "manual", message_status: "pending_manual_send", request_id: requestId, template_version: "field-service-whatsapp-v1" }, source: "WEB" });
-    return Response.json({ dispatch, deliveryMode: "manual", messageStatus: "pending_manual_send", messageCopiedByServer: false, ...manual, requestId }, { status: 201, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
+    if (value.deliveryMode === "manual") {
+      const manual = await prepareManualMessage(supabase, request, dispatch.service_order_id, ticketReference, operationalTechnician, value.locationId, value.plannedStartAt, value.partnerWhatsapp ?? null, value.partnerOrderNumber ?? null, dispatch.order_number);
+      if (manual.error) return reply(manual.error === "DISPATCH_PHONE_REQUIRED" ? 422 : 503, manual.error, requestId);
+      await supabase.from("audit_logs").insert({ organization_id: ticketReference.organization_id, actor_id: auth.user.id, action: "FIELD_DISPATCH_MANUAL_DELIVERY", entity_type: "service_order", entity_id: dispatch.service_order_id, after_value: { delivery_mode: "manual", message_status: "pending_manual_send", request_id: requestId, template_version: "field-service-whatsapp-v1" }, source: "WEB" });
+      return Response.json({ dispatch, deliveryMode: "manual", messageStatus: "pending_manual_send", messageCopiedByServer: false, ...manual, requestId }, { status: 201, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
+    }
   }
   return Response.json({ dispatch, deliveryMode: value.deliveryMode, messageStatus: value.deliveryMode === "manual" ? "pending_manual_send" : "automatic_send_failed", requestId }, { status: 201, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
 }
