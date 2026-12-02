@@ -166,11 +166,16 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
         if (whatsappWindow) {
-          // `replace` is more reliable than assigning href for a tab opened
-          // synchronously before the async dispatch/access calls complete.
-          // It also prevents the temporary about:blank page from remaining in
-          // the history when the WhatsApp target is finally available.
-          whatsappWindow.location.replace(url);
+          // Try a direct popup first. Some Chromium builds keep a tab opened
+          // as about:blank but refuse a later cross-origin navigation after an
+          // awaited request. If the direct popup is blocked, reuse the tab
+          // reserved from the click as the reliable fallback.
+          const opened = window.open(url, "_blank", "noopener,noreferrer");
+          if (opened) {
+            whatsappWindow.close();
+          } else {
+            whatsappWindow.location.replace(url);
+          }
         } else {
           setMessage("Visita agendada. O navegador bloqueou a abertura automática; use o botão Abrir WhatsApp para continuar.");
         }
