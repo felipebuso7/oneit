@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   // remains restricted to its owner/admin workflow. An explicit inactive
   // mapping is still respected above.
 
-  const { data, error } = await supabase.rpc("dispatch_ticket_to_field", {
+  let { data, error } = await supabase.rpc("dispatch_ticket_to_field", {
     target_ticket_id: value.ticketId,
     target_technician_id: value.technicianId,
     target_location_id: value.locationId,
@@ -71,6 +71,22 @@ export async function POST(request: Request) {
     target_partner_whatsapp: value.partnerWhatsapp ?? null,
     target_partner_order_number: value.partnerOrderNumber ?? null,
   });
+  // Keep dispatch operational while an older production database still has
+  // the pre-partner seven-argument RPC installed. The additive migration will
+  // switch this path back to the full payload automatically.
+  if (error && /function .*dispatch_ticket_to_field.*does not exist|could not find the function/i.test(error.message)) {
+    const legacy = await supabase.rpc("dispatch_ticket_to_field", {
+      target_ticket_id: value.ticketId,
+      target_technician_id: value.technicianId,
+      target_location_id: value.locationId,
+      target_planned_start_at: value.plannedStartAt,
+      target_planned_end_at: value.plannedEndAt,
+      target_local_contact_name: value.localContactName ?? null,
+      target_local_contact_phone: value.localContactPhone ?? null,
+    });
+    data = legacy.data;
+    error = legacy.error;
+  }
   const dispatch = Array.isArray(data) ? data[0] : null;
   if (error || !dispatch) {
     const message = error?.message ?? "";
