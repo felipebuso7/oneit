@@ -13,6 +13,7 @@ const reply = (status: number, code: string) => Response.json({ code }, { status
 
 /** Emite um único acesso temporário para a OS. A função do banco revoga o link anterior. */
 export async function POST(request: Request) {
+  const requestId = crypto.randomUUID();
   if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED");
   if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED");
   const raw = await readLimitedBody(request, 2 * 1024);
@@ -36,9 +37,17 @@ export async function POST(request: Request) {
   const access = Array.isArray(data) ? data[0] : null;
   if (error || !access) {
     const message = error?.message ?? "";
+    console.error("[field-service/partner/access] RPC failed", {
+      requestId,
+      code: error?.code,
+      details: error?.details,
+      hint: error?.hint,
+      message,
+      serviceOrderId: parsed.data.serviceOrderId,
+    });
     if (message.includes("NOT_AUTHORIZED")) return reply(403, "PARTNER_ACCESS_NOT_AUTHORIZED");
     if (message.includes("INVALID_ORDER_STATE")) return reply(409, "PARTNER_ACCESS_INVALID_ORDER_STATE");
-    return reply(503, "PARTNER_ACCESS_UNAVAILABLE");
+    return reply(503, "PARTNER_ACCESS_DATABASE_ERROR");
   }
   return Response.json({
     access: {
@@ -47,5 +56,5 @@ export async function POST(request: Request) {
       code: access.access_code,
       validForMinutes: parsed.data.validForMinutes,
     },
-  }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  }, { status: 201, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
 }

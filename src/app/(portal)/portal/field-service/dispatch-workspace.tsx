@@ -30,6 +30,8 @@ const dispatchErrors: Record<string, string> = {
   DISPATCH_STATE_CONFLICT: "O chamado mudou ou já possui OS. Atualize a fila.",
   DISPATCH_NOT_AUTHORIZED: "Seu perfil não pode despachar este chamado.",
   DISPATCH_REFERENCE_INVALID: "Confira técnico, polo e horários selecionados.",
+  DISPATCH_MAPPING_UNAVAILABLE: "A configuração do técnico ainda não está disponível no ambiente. O despacho não foi confirmado.",
+  DISPATCH_DATABASE_ERROR: "O banco recusou o despacho. Nenhuma nova OS foi confirmada; tente novamente após atualizar a fila.",
   PARTNER_WHATSAPP_REQUIRED: "Informe o WhatsApp do técnico parceiro para encaminhar este atendimento.",
 };
 

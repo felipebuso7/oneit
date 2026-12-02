@@ -18,6 +18,7 @@ const schema = z.object({
 const reply = (status: number, code: string) => Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function POST(request: Request) {
+  const requestId = crypto.randomUUID();
   if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED");
   if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED");
   const raw = await readLimitedBody(request, 8 * 1024);
@@ -52,7 +53,15 @@ export async function POST(request: Request) {
     .eq("organization_id", ticketReference.organization_id)
     .eq("operational_technician_id", value.technicianId)
     .maybeSingle();
-  if (technicianMappingError) return reply(503, "DISPATCH_UNAVAILABLE");
+  if (technicianMappingError) {
+    const message = technicianMappingError.message ?? "";
+    console.error("[field-service/dispatch] technician mapping lookup failed", { requestId, code: technicianMappingError.code, message });
+    // Older production databases may not have the additive mapping table yet.
+    // In that case the atomic dispatch RPC remains the source of truth.
+    if (!/relation .*field_service_technicians.*does not exist|column .*operational_technician_id.*does not exist/i.test(message)) {
+      return reply(503, "DISPATCH_MAPPING_UNAVAILABLE");
+    }
+  }
   if (technicianMapping && !technicianMapping.active) return reply(422, "DISPATCH_REFERENCE_INVALID");
   // A missing mapping is a legacy-data condition, not a reason to block a
   // dispatcher. The authenticated dispatcher is allowed to execute the
@@ -90,12 +99,20 @@ export async function POST(request: Request) {
   const dispatch = Array.isArray(data) ? data[0] : null;
   if (error || !dispatch) {
     const message = error?.message ?? "";
+    console.error("[field-service/dispatch] RPC failed", {
+      requestId,
+      code: error?.code,
+      details: error?.details,
+      hint: error?.hint,
+      message,
+      hasDispatchResult: Boolean(dispatch),
+    });
     if (message.includes("SCHEDULE_CONFLICT")) return reply(409, "SCHEDULE_CONFLICT");
     if (message.includes("ORDER_ALREADY_EXISTS") || message.includes("INVALID_TICKET_STATE")) return reply(409, "DISPATCH_STATE_CONFLICT");
     if (message.includes("NOT_AUTHORIZED")) return reply(403, "DISPATCH_NOT_AUTHORIZED");
     if (message.includes("INVALID_TECHNICIAN") || message.includes("INVALID_LOCATION") || message.includes("INVALID_WINDOW")) return reply(422, "DISPATCH_REFERENCE_INVALID");
     if (message.includes("PARTNER_WHATSAPP_REQUIRED")) return reply(422, "PARTNER_WHATSAPP_REQUIRED");
-    return reply(503, "DISPATCH_UNAVAILABLE");
+    return reply(503, "DISPATCH_DATABASE_ERROR");
   }
-  return Response.json({ dispatch }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  return Response.json({ dispatch, requestId }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }
