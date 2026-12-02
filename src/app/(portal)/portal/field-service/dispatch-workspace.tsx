@@ -112,9 +112,6 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       return;
     }
     const recipient = whatsappRecipient(selectedTechnician.is_partner ? normalizedPartnerWhatsapp : (selectedTechnician.phone || selectedTechnician.mobile || ""));
-    // Reserve the tab synchronously from the user's click. Opening it only
-    // after the API calls makes Chrome classify it as a blocked popup.
-    const whatsappWindow = recipient ? window.open("about:blank", "_blank") : null;
     setSubmitting(true);
     setMessage("");
     try {
@@ -155,7 +152,6 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         } catch { /* O despacho já foi persistido; a geração do acesso pode ser refeita pelo gestor. */ }
       }
       if (!accessUrl || !isShareableAccessLink(accessUrl)) {
-        whatsappWindow?.close();
         setMessage("A visita foi registrada, mas o link público seguro não foi gerado. Não foi aberto um link autenticado por engano; gere um novo acesso antes de comunicar o técnico.");
         router.refresh();
         return;
@@ -165,20 +161,10 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
-        if (whatsappWindow) {
-          // Try a direct popup first. Some Chromium builds keep a tab opened
-          // as about:blank but refuse a later cross-origin navigation after an
-          // awaited request. If the direct popup is blocked, reuse the tab
-          // reserved from the click as the reliable fallback.
-          const opened = window.open(url, "_blank", "noopener,noreferrer");
-          if (opened) {
-            whatsappWindow.close();
-          } else {
-            whatsappWindow.location.replace(url);
-          }
-        } else {
-          setMessage("Visita agendada. O navegador bloqueou a abertura automática; use o botão Abrir WhatsApp para continuar.");
-        }
+        // A navigation in the current tab cannot be blocked as a popup and
+        // avoids leaving a reserved about:blank tab when the API calls finish.
+        window.location.assign(url);
+        return;
       } else {
         setMessage("Visita agendada, mas o técnico não possui telefone válido cadastrado para WhatsApp.");
       }
@@ -187,7 +173,6 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setSelectedId(null);
       router.refresh();
     } catch {
-      whatsappWindow?.close();
       setMessage("Não foi possível concluir o despacho agora. A operação não foi confirmada; verifique a conexão e tente novamente.");
     } finally {
       setSubmitting(false);
