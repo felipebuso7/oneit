@@ -874,7 +874,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
         </p>
       ) : null}
       <div
-        className="mt-6 grid gap-3 sm:grid-cols-3"
+        className="mt-6 grid gap-3 sm:grid-cols-4"
         aria-label="Resumo da validação de Field Service"
       >
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
@@ -890,13 +890,19 @@ export default async function ReviewPage({ searchParams }: PageProps) {
             Aprovadas, aguardando conclusão
           </span>
           <strong className="mt-1 block text-2xl text-emerald-950">
-            {approvedCount ?? 0}
+            {actionableApprovedItems.length}
           </strong>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <span className="block text-sm text-slate-600">Devolvidas</span>
           <strong className="mt-1 block text-2xl text-slate-900">
             {returnedCount ?? 0}
+          </strong>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4">
+          <span className="block text-sm text-slate-600">Encerradas</span>
+          <strong className="mt-1 block text-2xl text-slate-900">
+            {closedApprovedItems.length}
           </strong>
         </div>
       </div>
