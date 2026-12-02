@@ -36,6 +36,11 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
   }
   const { data: reviewer, error: reviewerError } = await supabase.from("user_profiles").select("full_name").eq("id", report.generated_by).maybeSingle();
   if (reviewerError || !reviewer?.full_name?.trim()) throw new Error("RTO_REVIEWER_UNAVAILABLE");
+  const { data: approvedTravel } = await supabase
+    .from("service_order_travel_reviews")
+    .select("origin_address,destination_address,travel_started_at,checked_in_at,one_way_km,return_km,total_km,route_status,route_source")
+    .eq("service_order_id", report.service_order_id)
+    .maybeSingle();
   const { data: ticketContext } = await supabase.from("tickets").select("requester_collaborator_id, department_unit_id").eq("id", report.ticket_id).maybeSingle();
   const [{ data: requester }, { data: department }] = await Promise.all([
     ticketContext?.requester_collaborator_id
@@ -59,7 +64,21 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
     const { error: resetError } = await supabase.rpc("prepare_field_service_rto_regeneration", { target_report_id: report.id });
     if (resetError) throw new Error("RTO_REGENERATION_UNAVAILABLE");
   }
-  const reportSnapshot = { ...snapshot.data, template_version: CURRENT_RTO_TEMPLATE_VERSION, reviewer_name: reviewer.full_name.trim(), requester_name: requester?.full_name?.trim() ?? null, department_name: department?.name?.trim() ?? null, travel_location: mergeApprovedTravelLocation(snapshot.data.travel_location, eventLocation("TRAVEL_STARTED")), check_in_location: mergeApprovedTravelLocation(snapshot.data.check_in_location, eventLocation("CHECK_IN")), check_out_location: mergeApprovedTravelLocation(snapshot.data.check_out_location, eventLocation("CHECK_OUT")) };
+  const reportSnapshot = {
+    ...snapshot.data,
+    template_version: CURRENT_RTO_TEMPLATE_VERSION,
+    reviewer_name: reviewer.full_name.trim(),
+    requester_name: requester?.full_name?.trim() ?? null,
+    department_name: department?.name?.trim() ?? null,
+    travel_started_at: approvedTravel?.travel_started_at ?? snapshot.data.travel_started_at,
+    checked_in_at: approvedTravel?.checked_in_at ?? snapshot.data.checked_in_at,
+    distance_one_way_km: approvedTravel?.one_way_km ?? snapshot.data.distance_one_way_km,
+    estimated_return_km: approvedTravel?.return_km ?? snapshot.data.estimated_return_km,
+    estimated_total_km: approvedTravel?.total_km ?? snapshot.data.estimated_total_km,
+    travel_location: mergeApprovedTravelLocation(approvedTravel?.origin_address ? { address: approvedTravel.origin_address } : snapshot.data.travel_location, eventLocation("TRAVEL_STARTED")),
+    check_in_location: mergeApprovedTravelLocation(approvedTravel?.destination_address ? { address: approvedTravel.destination_address } : snapshot.data.check_in_location, eventLocation("CHECK_IN")),
+    check_out_location: mergeApprovedTravelLocation(snapshot.data.check_out_location, eventLocation("CHECK_OUT")),
+  };
 
   const evidenceStorage = createStorageAdmin("ticket-evidences");
   const evidenceImages: ReportEvidenceImage[] = [];

@@ -70,7 +70,7 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   header();
   const ensureSpace = (required: number) => { if (y < 62 + required) { page = document.addPage([width, height]); y = height - 116; header(); } };
   const text = (value: string, size = 9, strong = false, color = rgb(0.12, 0.15, 0.2)) => { ensureSpace(size + 8); page.drawText(safeText(value).slice(0, 140), { x: margin, y, size, font: strong ? bold : font, color }); y -= size + 6; };
-  const section = (value: string) => { ensureSpace(46); page.drawRectangle({ x: margin, y: y - 6, width: width - (2 * margin), height: 22, color: rgb(0.02, 0.17, 0.35) }); page.drawText(safeText(value), { x: margin + 8, y, size: 10, font: bold, color: rgb(1, 1, 1) }); y -= 48; };
+  const section = (value: string) => { ensureSpace(54); y -= 14; page.drawRectangle({ x: margin, y: y - 6, width: width - (2 * margin), height: 22, color: rgb(0.02, 0.17, 0.35) }); page.drawText(safeText(value), { x: margin + 8, y, size: 10, font: bold, color: rgb(1, 1, 1) }); y -= 48; };
   const money = (value: number) => `R$ ${value.toFixed(2).replace(".", ",")}`;
   const dateTime = (value: string | null | undefined) => {
     if (!value) return "-";

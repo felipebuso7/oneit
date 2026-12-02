@@ -74,6 +74,7 @@ describe("RTO Field Service", () => {
 
   it("mantém espaçamento explícito entre as seções do template", async () => {
     const source = await import("node:fs/promises").then((fs) => fs.readFile("src/domain/reports/pdf.ts", "utf8"));
+    expect(source).toContain("y -= 14");
     expect(source).toContain("y -= 48");
   });
 });
