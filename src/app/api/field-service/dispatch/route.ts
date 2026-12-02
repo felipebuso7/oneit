@@ -19,7 +19,7 @@ const schema = z.object({
   idempotencyKey: z.string().trim().min(16).max(120).optional(),
 });
 
-const reply = (status: number, code: string) => Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
+const reply = (status: number, code: string, requestId?: string) => Response.json({ code, requestId }, { status, headers: { "Cache-Control": "no-store", ...(requestId ? { "X-Request-Id": requestId } : {}) } });
 
 async function prepareManualMessage(supabase: Awaited<ReturnType<typeof createClient>>, request: Request, serviceOrderId: string, ticketReference: { ticket_number: string; title: string; requester_contact_name?: string | null; requester_contact_phone?: string | null }, technician: { full_name: string; phone?: string | null }, locationId: string, plannedStartAt: string, partnerWhatsapp: string | null, partnerOrderNumber: string | null, orderNumber: string) {
   const { data: accessData, error: accessError } = await supabase.rpc("create_service_order_partner_access", { target_service_order_id: serviceOrderId, target_supplier_id: null, target_valid_for_minutes: 480 });
@@ -37,25 +37,25 @@ async function prepareManualMessage(supabase: Awaited<ReturnType<typeof createCl
 
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
-  if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED");
-  if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED");
+  if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED", requestId);
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED", requestId);
   const raw = await readLimitedBody(request, 8 * 1024);
-  if (raw === null) return reply(413, "PAYLOAD_TOO_LARGE");
+  if (raw === null) return reply(413, "PAYLOAD_TOO_LARGE", requestId);
   let input: unknown;
-  try { input = JSON.parse(raw); } catch { return reply(400, "INVALID_JSON"); }
+  try { input = JSON.parse(raw); } catch { return reply(400, "INVALID_JSON", requestId); }
   const parsed = schema.safeParse(input);
-  if (!parsed.success || new Date(parsed.data.plannedEndAt) <= new Date(parsed.data.plannedStartAt)) return reply(400, "INVALID_DISPATCH");
+  if (!parsed.success || new Date(parsed.data.plannedEndAt) <= new Date(parsed.data.plannedStartAt)) return reply(400, "INVALID_DISPATCH", requestId);
 
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getUser();
-  if (authError || !auth.user) return reply(401, "AUTH_REQUIRED");
+  if (authError || !auth.user) return reply(401, "AUTH_REQUIRED", requestId);
   const value = parsed.data;
   const { data: ticketReference, error: ticketReferenceError } = await supabase
     .from("tickets")
     .select("organization_id,ticket_number,title,requester_contact_name,requester_contact_phone")
     .eq("id", value.ticketId)
     .maybeSingle();
-  if (ticketReferenceError || !ticketReference) return reply(409, "DISPATCH_STATE_CONFLICT");
+  if (ticketReferenceError || !ticketReference) return reply(409, "DISPATCH_STATE_CONFLICT", requestId);
 
   const { data: operationalTechnician, error: operationalTechnicianError } = await supabase
     .from("technicians")
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     .eq("id", value.technicianId)
     .eq("organization_id", ticketReference.organization_id)
     .maybeSingle();
-  if (operationalTechnicianError || !operationalTechnician || !operationalTechnician.active || ["OFFLINE", "UNAVAILABLE", "VACATION"].includes(operationalTechnician.status)) return reply(422, "DISPATCH_REFERENCE_INVALID");
+  if (operationalTechnicianError || !operationalTechnician || !operationalTechnician.active || ["OFFLINE", "UNAVAILABLE", "VACATION"].includes(operationalTechnician.status)) return reply(422, "DISPATCH_REFERENCE_INVALID", requestId);
 
   const { data: technicianMapping, error: technicianMappingError } = await supabase
     .from("field_service_technicians")
@@ -77,11 +77,11 @@ export async function POST(request: Request) {
     // Older production databases may not have the additive mapping table yet.
     // In that case the atomic dispatch RPC remains the source of truth.
     if (!/relation .*field_service_technicians.*does not exist|column .*operational_technician_id.*does not exist/i.test(message)) {
-      return reply(503, "DISPATCH_MAPPING_UNAVAILABLE");
+      return reply(503, "DISPATCH_MAPPING_UNAVAILABLE", requestId);
     }
   }
-  if (technicianMapping && !technicianMapping.active) return reply(422, "DISPATCH_REFERENCE_INVALID");
-  if (value.deliveryMode === "manual" && !whatsappRecipient(value.partnerWhatsapp ?? operationalTechnician.phone ?? "")) return reply(422, "DISPATCH_PHONE_REQUIRED");
+  if (technicianMapping && !technicianMapping.active) return reply(422, "DISPATCH_REFERENCE_INVALID", requestId);
+  if (value.deliveryMode === "manual" && !whatsappRecipient(value.partnerWhatsapp ?? operationalTechnician.phone ?? "")) return reply(422, "DISPATCH_PHONE_REQUIRED", requestId);
   if (value.idempotencyKey) {
     const { data: existingByKey, error: existingByKeyError } = await supabase
       .from("service_orders")
@@ -89,12 +89,12 @@ export async function POST(request: Request) {
       .eq("organization_id", ticketReference.organization_id)
       .eq("dispatch_request_id", value.idempotencyKey)
       .maybeSingle();
-    if (existingByKeyError) return reply(503, "DISPATCH_DATABASE_ERROR");
+    if (existingByKeyError) return reply(503, "DISPATCH_DATABASE_ERROR", requestId);
     if (existingByKey) {
       let manual: { accessUrl?: string; messageText?: string; error?: string } = {};
       if (value.deliveryMode === "manual") manual = await prepareManualMessage(supabase, request, existingByKey.id, ticketReference, operationalTechnician, value.locationId, value.plannedStartAt, value.partnerWhatsapp ?? null, value.partnerOrderNumber ?? null, existingByKey.order_number);
-      if (manual.error) return reply(manual.error === "DISPATCH_PHONE_REQUIRED" ? 422 : 503, manual.error);
-      return Response.json({ dispatch: { service_order_id: existingByKey.id, order_number: existingByKey.order_number }, deliveryMode: existingByKey.dispatch_delivery_mode, messageStatus: existingByKey.dispatch_message_status, messageCopiedByServer: false, ...manual, requestId }, { status: 200, headers: { "Cache-Control": "no-store" } });
+      if (manual.error) return reply(manual.error === "DISPATCH_PHONE_REQUIRED" ? 422 : 503, manual.error, requestId);
+      return Response.json({ dispatch: { service_order_id: existingByKey.id, order_number: existingByKey.order_number }, deliveryMode: existingByKey.dispatch_delivery_mode, messageStatus: existingByKey.dispatch_message_status, messageCopiedByServer: false, ...manual, requestId }, { status: 200, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
     }
   }
   // A missing mapping is a legacy-data condition, not a reason to block a
@@ -141,28 +141,28 @@ export async function POST(request: Request) {
       message,
       hasDispatchResult: Boolean(dispatch),
     });
-    if (message.includes("SCHEDULE_CONFLICT")) return reply(409, "SCHEDULE_CONFLICT");
-    if (message.includes("ORDER_ALREADY_EXISTS") || message.includes("INVALID_TICKET_STATE")) return reply(409, "DISPATCH_STATE_CONFLICT");
-    if (message.includes("NOT_AUTHORIZED")) return reply(403, "DISPATCH_NOT_AUTHORIZED");
-    if (message.includes("INVALID_TECHNICIAN") || message.includes("INVALID_LOCATION") || message.includes("INVALID_WINDOW")) return reply(422, "DISPATCH_REFERENCE_INVALID");
-    if (message.includes("PARTNER_WHATSAPP_REQUIRED")) return reply(422, "PARTNER_WHATSAPP_REQUIRED");
-    return reply(503, "DISPATCH_DATABASE_ERROR");
+    if (message.includes("SCHEDULE_CONFLICT")) return reply(409, "SCHEDULE_CONFLICT", requestId);
+    if (message.includes("ORDER_ALREADY_EXISTS") || message.includes("INVALID_TICKET_STATE")) return reply(409, "DISPATCH_STATE_CONFLICT", requestId);
+    if (message.includes("NOT_AUTHORIZED")) return reply(403, "DISPATCH_NOT_AUTHORIZED", requestId);
+    if (message.includes("INVALID_TECHNICIAN") || message.includes("INVALID_LOCATION") || message.includes("INVALID_WINDOW")) return reply(422, "DISPATCH_REFERENCE_INVALID", requestId);
+    if (message.includes("PARTNER_WHATSAPP_REQUIRED")) return reply(422, "PARTNER_WHATSAPP_REQUIRED", requestId);
+    return reply(503, "DISPATCH_DATABASE_ERROR", requestId);
   }
   if (value.deliveryMode === "manual" && dispatch.service_order_id) {
-    const { error: metadataError } = await supabase.from("service_orders").update({
+    const { data: metadataRow, error: metadataError } = await supabase.from("service_orders").update({
       dispatch_delivery_mode: "manual",
       dispatch_message_status: "pending_manual_send",
       dispatch_request_id: value.idempotencyKey ?? requestId,
       dispatch_message_template_version: "field-service-whatsapp-v1",
-    }).eq("id", dispatch.service_order_id).eq("organization_id", ticketReference.organization_id);
-    if (metadataError) {
-      console.error("[field-service/dispatch] manual delivery metadata failed", { requestId, code: metadataError.code, message: metadataError.message, serviceOrderId: dispatch.service_order_id });
-      return reply(503, "DISPATCH_METADATA_UNAVAILABLE");
+    }).eq("id", dispatch.service_order_id).eq("organization_id", ticketReference.organization_id).select("id").maybeSingle();
+    if (metadataError || !metadataRow) {
+      console.error("[field-service/dispatch] manual delivery metadata failed", { requestId, code: metadataError?.code, message: metadataError?.message ?? "No row was updated (RLS or stale service order)", serviceOrderId: dispatch.service_order_id });
+      return reply(503, "DISPATCH_METADATA_UNAVAILABLE", requestId);
     }
     const manual = await prepareManualMessage(supabase, request, dispatch.service_order_id, ticketReference, operationalTechnician, value.locationId, value.plannedStartAt, value.partnerWhatsapp ?? null, value.partnerOrderNumber ?? null, dispatch.order_number);
-    if (manual.error) return reply(manual.error === "DISPATCH_PHONE_REQUIRED" ? 422 : 503, manual.error);
+    if (manual.error) return reply(manual.error === "DISPATCH_PHONE_REQUIRED" ? 422 : 503, manual.error, requestId);
     await supabase.from("audit_logs").insert({ organization_id: ticketReference.organization_id, actor_id: auth.user.id, action: "FIELD_DISPATCH_MANUAL_DELIVERY", entity_type: "service_order", entity_id: dispatch.service_order_id, after_value: { delivery_mode: "manual", message_status: "pending_manual_send", request_id: requestId, template_version: "field-service-whatsapp-v1" }, source: "WEB" });
-    return Response.json({ dispatch, deliveryMode: "manual", messageStatus: "pending_manual_send", messageCopiedByServer: false, ...manual, requestId }, { status: 201, headers: { "Cache-Control": "no-store" } });
+    return Response.json({ dispatch, deliveryMode: "manual", messageStatus: "pending_manual_send", messageCopiedByServer: false, ...manual, requestId }, { status: 201, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
   }
-  return Response.json({ dispatch, deliveryMode: value.deliveryMode, messageStatus: value.deliveryMode === "manual" ? "pending_manual_send" : "automatic_send_failed", requestId }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  return Response.json({ dispatch, deliveryMode: value.deliveryMode, messageStatus: value.deliveryMode === "manual" ? "pending_manual_send" : "automatic_send_failed", requestId }, { status: 201, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { fieldStage, isInField } from "@/domain/dashboard/field-stage";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { isShareableAccessLink, whatsappRecipient } from "@/lib/field-service/dispatch-sharing";
 import { buildWhatsAppMessage, buildWhatsAppUrl } from "@/lib/field-service/whatsapp-message";
 import { ScheduledOrderManagement } from "@/components/field-service/scheduled-order-management";
@@ -36,6 +36,11 @@ const dispatchErrors: Record<string, string> = {
   DISPATCH_METADATA_UNAVAILABLE: "O despacho foi interrompido porque os metadados de entrega não puderam ser confirmados. Atualize a fila antes de tentar novamente.",
   PARTNER_ACCESS_DATABASE_ERROR: "O despacho foi salvo, mas o acesso seguro do técnico não foi gerado. Não copie uma mensagem incompleta; atualize a fila e tente novamente.",
   PARTNER_WHATSAPP_REQUIRED: "Informe o WhatsApp do técnico parceiro para encaminhar este atendimento.",
+  PARTNER_ACCESS_NOT_AUTHORIZED: "O despacho foi salvo, mas seu perfil não pode gerar o acesso seguro desta OS.",
+  PARTNER_ACCESS_INVALID_ORDER_STATE: "O despacho foi salvo, mas a OS não está em um estado compatível para gerar o acesso.",
+  AUTH_REQUIRED: "Sua sessão expirou. Entre novamente para concluir o despacho.",
+  ORIGIN_REJECTED: "A requisição foi rejeitada pelo domínio atual. Recarregue a página e tente novamente.",
+  INVALID_DISPATCH: "Confira os dados da visita e tente novamente.",
 };
 
 async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}, timeoutMs = 20000) {
@@ -46,6 +51,17 @@ async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}
   } finally {
     window.clearTimeout(timeout);
   }
+}
+
+function openWhatsAppConversation(url: string, popup: Window | null) {
+  if (popup && !popup.closed) {
+    popup.location.href = url;
+    return;
+  }
+  // A popup may be blocked after an awaited request. Falling back to the
+  // current tab is explicit and deterministic; it must never leave a blank
+  // tab behind or silently do nothing.
+  window.location.assign(url);
 }
 
 export function DispatchWorkspace({ tickets, orders, technicians, locations, locationContacts, pendingReviews, unlinkedTechnicians, unavailableTechnicians, initialTicketId }: Props) {
@@ -77,9 +93,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const options = selected ? technicians.filter((technician) => technician.organization_id === selected.organization_id) : [];
   const allSelectedOrganizationTechnicians = selected ? technicians.filter((technician) => technician.organization_id === selected.organization_id) : [];
   const filtered = waiting.filter((ticket) => `${ticket.ticket_number} ${ticket.title} ${locationsById.get(ticket.location_id)?.city ?? ""}`.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR")));
-  useEffect(() => {
-    if (!locationId && selected) setLocationId(selected.location_id);
-  }, [locationId, selected]);
+  const effectiveLocationId = locationId || selected?.location_id || "";
   const selectedTechnician = techniciansById.get(technicianId);
   const nextOrders = orders.filter((order) => order.technician_id === technicianId && activeStatuses.has(order.status) && order.scheduled_at).sort((a, b) => Date.parse(a.scheduled_at!) - Date.parse(b.scheduled_at!));
   const nextAction = !selected
@@ -105,7 +119,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   async function dispatch(mode: "whatsapp" | "manual") {
     if (!selected) { setMessage("Selecione um chamado na fila antes de agendar."); return; }
     if (!selectedTechnician || !technicianId) { setMessage("Selecione um técnico ativo para continuar."); return; }
-    if (!locationId) { setMessage("O chamado não possui um polo/localidade válido. Corrija o local antes de agendar."); return; }
+    if (!effectiveLocationId) { setMessage("O chamado não possui um polo/localidade válido. Corrija o local antes de agendar."); return; }
     if (!scheduledDate) { setMessage("Informe a data agendada."); return; }
     if (!shift || !shiftWindows[shift]) { setMessage("Informe o período do atendimento."); return; }
     const normalizedPartnerWhatsapp = partnerWhatsapp.replace(/[^\d+]/g, "");
@@ -120,6 +134,10 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       return;
     }
     const recipient = whatsappRecipient(selectedTechnician.is_partner ? normalizedPartnerWhatsapp : (selectedTechnician.phone || selectedTechnician.mobile || ""));
+    // Open the automatic target synchronously with the user gesture. If the
+    // browser blocks it, openWhatsAppConversation() falls back to this tab
+    // after the server confirms persistence.
+    const whatsappPopup = mode === "whatsapp" ? window.open("about:blank", "_blank", "noopener,noreferrer") : null;
     setSubmitting(true);
     setDispatchPhase("saving");
     setMessage("");
@@ -129,14 +147,14 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     try {
       const response = await fetchWithTimeout("/api/field-service/dispatch", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      body: JSON.stringify({
           ticketId: selected.id,
           technicianId,
-          locationId,
+          locationId: effectiveLocationId,
           plannedStartAt: plannedStartAt.toISOString(),
           plannedEndAt: plannedEndAt.toISOString(),
-          localContactName: contactsByLocationId.get(locationId)?.name,
-          localContactPhone: contactsByLocationId.get(locationId)?.mobile || contactsByLocationId.get(locationId)?.phone,
+          localContactName: contactsByLocationId.get(effectiveLocationId)?.name,
+          localContactPhone: contactsByLocationId.get(effectiveLocationId)?.mobile || contactsByLocationId.get(effectiveLocationId)?.phone,
           partnerWhatsapp: selectedTechnician.is_partner ? normalizedPartnerWhatsapp : null,
           partnerOrderNumber: selectedTechnician.is_partner ? partnerOrderNumber : null,
           deliveryMode: mode,
@@ -144,16 +162,17 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         }),
       });
       if (!response.ok) {
-        const result = await response.json() as { code?: string };
+        const result = await response.json().catch(() => ({})) as { code?: string };
         setMessage(dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}). Atualize a fila e tente novamente.`);
+        if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
         return;
       }
       const result = await response.json() as { dispatch?: { service_order_id?: string; order_number?: string }; accessUrl?: string; messageText?: string };
       if (mode === "manual") setDispatchPhase("generating");
       const dispatchedTicket = selected;
       const dispatchedTechnician = selectedTechnician;
-      const dispatchedLocation = locationsById.get(locationId);
-      const dispatchedContact = contactsByLocationId.get(locationId);
+      const dispatchedLocation = locationsById.get(effectiveLocationId);
+      const dispatchedContact = contactsByLocationId.get(effectiveLocationId);
       let accessUrl: string | null = result.accessUrl ?? null;
       let accessCode: string | null = null;
       if (!accessUrl && result.dispatch?.service_order_id) {
@@ -168,6 +187,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       }
       if (!accessUrl || !isShareableAccessLink(accessUrl)) {
         setMessage("A visita foi registrada, mas o link público seguro não foi gerado. Não foi aberto um link autenticado por engano; gere um novo acesso antes de comunicar o técnico.");
+        if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
         router.refresh();
         return;
       }
@@ -191,7 +211,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
             setMessage("Despacho salvo. Não foi possível copiar automaticamente; use o campo abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp.");
           }
         } else {
-          window.location.assign(url);
+          openWhatsAppConversation(url, whatsappPopup);
         }
         return;
       } else {
@@ -202,6 +222,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setSelectedId(null);
       router.refresh();
     } catch (error) {
+      if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
       setMessage(error instanceof DOMException && error.name === "AbortError" ? "A operação demorou além do limite. Verifique a fila antes de tentar novamente; nenhum novo despacho foi confirmado nesta tentativa." : "Não foi possível concluir o despacho agora. A operação não foi confirmada; verifique a conexão e tente novamente.");
     } finally {
       setSubmitting(false);
@@ -293,7 +314,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         {!selected ? <p className="mt-3 text-sm text-slate-600">Selecione um chamado na fila para ver as opções de despacho.</p> : <form onSubmit={(event) => { event.preventDefault(); void dispatch("whatsapp"); }} className="mt-4 space-y-4">
           <div><p className="text-sm font-semibold">{selected.ticket_number} · {selected.title}</p><p className="mt-1 text-sm text-slate-600">{locationsById.get(selected.location_id)?.city ?? "Local não definido"}</p></div>
           <div role="status" className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5"><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Próxima ação</p><p className="mt-1 text-sm font-semibold text-sky-950">{nextAction.title}</p><p className="mt-0.5 text-xs text-sky-900">{nextAction.description}</p></div>
-          <div className="block text-sm font-medium"><span>Polo / localidade do chamado</span><div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800" aria-label="Polo ou localidade do chamado">{locationsById.get(locationId)?.name ?? "Polo não informado"}{locationsById.get(locationId)?.city ? ` · ${locationsById.get(locationId)?.city}` : ""}</div><span className="mt-1 block text-xs font-normal text-slate-500">Puxado automaticamente do chamado. Para alterar, corrija a localidade no chamado antes do despacho.</span></div>
+          <div className="block text-sm font-medium"><span>Polo / localidade do chamado</span><div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800" aria-label="Polo ou localidade do chamado">{locationsById.get(effectiveLocationId)?.name ?? "Polo não informado"}{locationsById.get(effectiveLocationId)?.city ? ` · ${locationsById.get(effectiveLocationId)?.city}` : ""}</div><span className="mt-1 block text-xs font-normal text-slate-500">Puxado automaticamente do chamado. Para alterar, corrija a localidade no chamado antes do despacho.</span></div>
           <label className="block text-sm font-medium">Técnico<select required value={technicianId} onChange={(event) => { setTechnicianId(event.target.value); setPartnerWhatsapp(""); setPartnerOrderNumber(""); }} aria-describedby="dispatch-technician-help" className="mt-1 w-full rounded-lg border border-slate-300 p-2"><option value="">Selecione o técnico</option>{options.map((technician) => <option key={technician.id} value={technician.id}>{technician.full_name}{technician.is_partner ? " · Técnico parceiro" : ""} · {technician.base_city ?? "base não informada"} · {technicianStatusLabel[technician.status] ?? technician.status}</option>)}</select><span id="dispatch-technician-help" className="mt-1 block text-xs font-normal text-slate-500">Somente técnicos ativos da organização deste chamado aparecem aqui.</span></label>
           {selectedTechnician?.is_partner ? <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="text-xs font-semibold uppercase tracking-wide text-amber-900">Dados da atribuição parceira</p><label className="block text-sm font-medium text-amber-950">WhatsApp do técnico parceiro<input required value={partnerWhatsapp} onChange={(event) => setPartnerWhatsapp(event.target.value)} inputMode="tel" placeholder="+55 (11) 99999-9999" className="mt-1 w-full rounded-lg border border-amber-300 bg-white p-2" /><span className="mt-1 block text-xs font-normal">Informe o número que receberá este atendimento; ele não será substituído pelo telefone cadastrado.</span></label><label className="block text-sm font-medium text-amber-950">OS do técnico parceiro <span className="font-normal">(opcional)</span><input value={partnerOrderNumber} onChange={(event) => setPartnerOrderNumber(event.target.value)} placeholder="Ex.: ABC-000123" className="mt-1 w-full rounded-lg border border-amber-300 bg-white p-2" /><span className="mt-1 block text-xs font-normal">A identificação será preservada exatamente como informada.</span></label></div> : null}
           {selected && !options.length ? <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">Nenhum técnico elegível para esta organização. {allSelectedOrganizationTechnicians.length ? "Os técnicos cadastrados estão indisponíveis; habilite o cadastro ou ajuste o status operacional." : "Cadastre um técnico nesta organização antes de agendar a visita."} <Link href="/portal/technicians" className="font-semibold underline">Abrir técnicos</Link></p> : null}
