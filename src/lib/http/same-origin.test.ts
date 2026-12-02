@@ -29,4 +29,11 @@ describe("same-origin cookie mutation guard", () => {
   it("does not authorize an external origin through forwarded-host", () => {
     expect(hasSameOrigin(request("https://external.test", "localhost:3100", "external.test"))).toBe(false);
   });
+  it("accepts the official apex/www alias during the production redirect", () => {
+    expect(hasSameOrigin(request("https://oneit.tec.br", "www.oneit.tec.br", undefined, "https://internal.test/api/executions"))).toBe(true);
+    expect(hasSameOrigin(request("https://www.oneit.tec.br", "oneit.tec.br", undefined, "https://internal.test/api/executions"))).toBe(true);
+  });
+  it("does not broaden the alias to arbitrary subdomains", () => {
+    expect(hasSameOrigin(request("https://evil.oneit.tec.br", "www.oneit.tec.br", undefined, "https://internal.test/api/executions"))).toBe(false);
+  });
 });
