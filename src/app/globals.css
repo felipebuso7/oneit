@@ -985,3 +985,76 @@ a[href^="/portal/service-catalog?tab="]:hover {
     animation: none;
   }
 }
+
+/* Institutional visual foundation: Sabesp/Servicia surfaces stay quiet while
+   petrol blue carries identity and action. */
+:root {
+  --oneit-bg: #ffffff;
+  --oneit-surface: #ffffff;
+  --oneit-surface-raised: #f6f8fa;
+  --oneit-surface-muted: #f8fafc;
+  --oneit-text-primary: #17232b;
+  --oneit-text-secondary: #52636d;
+  --oneit-text-muted: #74838c;
+  --oneit-accent: #0b4b78;
+  --oneit-accent-strong: #063b5c;
+  --oneit-border-subtle: rgb(23 35 43 / 0.14);
+  --oneit-radius-control: 8px;
+  --oneit-radius-card: 12px;
+  --oneit-radius-panel: 16px;
+  --oneit-shadow-panel: 0 1px 3px rgb(23 35 43 / 0.08);
+  --oneit-focus-ring-strong: 0 0 0 3px rgb(11 75 120 / 0.24);
+}
+
+.oneit-alert { display: flex; gap: var(--oneit-space-3); align-items: flex-start; border: 1px solid var(--oneit-border-subtle); border-radius: var(--oneit-radius-card); background: var(--oneit-surface); padding: var(--oneit-space-4); color: var(--oneit-text-primary); }
+.oneit-alert--success { border-color: color-mix(in srgb, var(--oneit-success) 28%, white); background: var(--oneit-success-surface); }
+.oneit-alert--warning { border-color: color-mix(in srgb, var(--oneit-warning) 28%, white); background: var(--oneit-warning-surface); }
+.oneit-alert--danger { border-color: color-mix(in srgb, var(--oneit-danger) 28%, white); background: var(--oneit-danger-surface); }
+.oneit-alert--info { border-color: color-mix(in srgb, var(--oneit-info) 28%, white); background: var(--oneit-info-surface); }
+.oneit-modal { border: 1px solid var(--oneit-border-subtle); border-radius: var(--oneit-radius-panel); background: var(--oneit-surface); box-shadow: 0 12px 32px rgb(23 35 43 / 0.18); }
+.oneit-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: var(--oneit-space-2); }
+.oneit-pagination :is(a, button) { min-height: 36px; border: 1px solid var(--oneit-border-subtle); border-radius: var(--oneit-radius-control); background: var(--oneit-surface); padding: 0 var(--oneit-space-3); color: var(--oneit-text-secondary); }
+.oneit-pagination :is(a, button):hover { border-color: var(--oneit-accent); color: var(--oneit-accent); }
+.oneit-skeleton { min-height: 1rem; border-radius: var(--oneit-radius-control); background: var(--oneit-surface-raised); }
+.oneit-empty-state { border: 1px dashed var(--oneit-border-subtle); border-radius: var(--oneit-radius-card); background: var(--oneit-surface); padding: var(--oneit-space-6); color: var(--oneit-text-secondary); }
+.oneit-kpi-card { box-shadow: var(--oneit-shadow-panel); }
+.oneit-operational-grid tbody tr { transition: background-color var(--oneit-duration-fast) var(--oneit-ease-standard); }
+.oneit-operational-grid tbody tr:hover { background: #f6f9fb; }
+.oneit-operational-grid tbody tr[aria-selected="true"],
+.oneit-operational-grid tbody tr[data-selected="true"] { background: #eef5fa; box-shadow: inset 3px 0 0 var(--oneit-accent); }
+.oneit-operational-grid :is(td, th)[data-numeric] { font-variant-numeric: tabular-nums; text-align: right; }
+.oneit-operational-grid :is(td, th)[data-date],
+.oneit-operational-grid :is(td, th)[data-time] { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.oneit-operational-grid :is(button, a):focus-visible { outline: 3px solid var(--oneit-focus-ring); outline-offset: 2px; }
+
+/* Campo: foco na próxima ação e estados honestos de persistência, sem alterar o fluxo. */
+main:has(section[aria-label="Jornada do atendimento"]) { background: #f3f7f8; }
+main:has(section[aria-label="Jornada do atendimento"]) > section.max-w-xl { border: 1px solid #d8e3e6; border-radius: 16px; box-shadow: 0 10px 28px rgba(8, 47, 64, .08); }
+main:has(section[aria-label="Jornada do atendimento"]) > section.max-w-xl > header { background: #082f40; }
+main:has(section[aria-label="Jornada do atendimento"]) section[aria-label="Jornada do atendimento"] { border-color: #d8e3e6; box-shadow: var(--oneit-shadow-panel); }
+main:has(section[aria-label="Jornada do atendimento"]) section[aria-label="Próxima ação"] { border-color: #f1c58a; background: #fff8ed; }
+main:has(section[aria-label="Jornada do atendimento"]) section[aria-label="Jornada do atendimento"] ol { position: relative; }
+main:has(section[aria-label="Jornada do atendimento"]) section[aria-label="Jornada do atendimento"] ol::before { content: ""; position: absolute; top: 16px; left: 10%; right: 10%; height: 1px; background: #d8e3e6; }
+main:has(section[aria-label="Jornada do atendimento"]) section[aria-label="Jornada do atendimento"] ol > li { z-index: 1; }
+main:has(section[aria-label="Jornada do atendimento"]) section[aria-label="Jornada do atendimento"] ol > li > div { box-shadow: 0 0 0 4px #fff; }
+main:has(section[aria-label="Jornada do atendimento"]) button { min-height: 48px; border-radius: 10px; }
+main:has(section[aria-label="Jornada do atendimento"]) textarea,
+main:has(section[aria-label="Jornada do atendimento"]) input,
+main:has(section[aria-label="Jornada do atendimento"]) select { min-height: 44px; border-color: #c7d6da; border-radius: 8px; }
+main:has(section[aria-label="Jornada do atendimento"]) :is(textarea, input, select):focus-visible { outline: 3px solid rgba(11, 75, 120, .22); outline-offset: 1px; border-color: #0b4b78; }
+main:has(section[aria-label="Jornada do atendimento"]) [role="status"] { border: 1px solid #d8e3e6; }
+main:has(section[aria-label="Jornada do atendimento"]) .animate-pulse { animation: none; }
+
+form[action*="saveExecution"] textarea,
+form[action*="saveExecution"] input,
+form[action*="saveExecution"] select { min-height: 44px; border-color: #c7d6da; border-radius: 8px; }
+form[action*="saveExecution"] textarea:focus-visible,
+form[action*="saveExecution"] input:focus-visible,
+form[action*="saveExecution"] select:focus-visible { outline: 3px solid rgba(11, 75, 120, .22); outline-offset: 1px; border-color: #0b4b78; }
+.oneit-sidebar-chevron { width: 7px; height: 7px; flex: 0 0 auto; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform var(--oneit-duration-fast) var(--oneit-ease-standard); }
+.oneit-sidebar-chevron.is-open { transform: rotate(225deg) translateY(-1px); }
+[data-oneit-shell="portal"] { box-shadow: 1px 0 4px rgb(23 35 43 / 0.04); }
+[data-oneit-shell="portal"] .oneit-sidebar-logo { background: #fff; }
+[data-oneit-shell="portal"] .oneit-sidebar-links { border-left-color: #d9e2e7; }
+[data-oneit-shell="portal"] .oneit-sidebar-logout { color: var(--oneit-text-secondary); }
+[data-oneit-shell="portal"] .oneit-sidebar-logout:hover { background: var(--oneit-surface-raised); color: var(--oneit-accent); }
