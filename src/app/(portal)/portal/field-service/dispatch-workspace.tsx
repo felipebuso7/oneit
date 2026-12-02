@@ -111,6 +111,10 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setMessage("Informe uma janela válida. O término deve ser posterior ao início.");
       return;
     }
+    const recipient = whatsappRecipient(selectedTechnician.is_partner ? normalizedPartnerWhatsapp : (selectedTechnician.phone || selectedTechnician.mobile || ""));
+    // Reserve the tab synchronously from the user's click. Opening it only
+    // after the API calls makes Chrome classify it as a blocked popup.
+    const whatsappWindow = recipient ? window.open("about:blank", "_blank") : null;
     setSubmitting(true);
     setMessage("");
     try {
@@ -151,18 +155,19 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         } catch { /* O despacho já foi persistido; a geração do acesso pode ser refeita pelo gestor. */ }
       }
       if (!accessUrl || !isShareableAccessLink(accessUrl)) {
+        whatsappWindow?.close();
         setMessage("A visita foi registrada, mas o link público seguro não foi gerado. Não foi aberto um link autenticado por engano; gere um novo acesso antes de comunicar o técnico.");
         router.refresh();
         return;
       }
-      const recipient = whatsappRecipient(dispatchedTechnician.is_partner ? normalizedPartnerWhatsapp : (dispatchedTechnician.phone || dispatchedTechnician.mobile || ""));
       if (recipient) {
         const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
         const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
-        const whatsappWindow = window.open(url, "_blank", "noopener,noreferrer");
-        if (!whatsappWindow) {
+        if (whatsappWindow) {
+          whatsappWindow.location.href = url;
+        } else {
           setMessage("Visita agendada. O navegador bloqueou a abertura automática; use o botão Abrir WhatsApp para continuar.");
         }
       } else {
@@ -173,6 +178,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setSelectedId(null);
       router.refresh();
     } catch {
+      whatsappWindow?.close();
       setMessage("Não foi possível concluir o despacho agora. A operação não foi confirmada; verifique a conexão e tente novamente.");
     } finally {
       setSubmitting(false);
