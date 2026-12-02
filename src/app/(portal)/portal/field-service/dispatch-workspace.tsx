@@ -56,12 +56,11 @@ async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}
 function openWhatsAppConversation(url: string, popup: Window | null) {
   if (popup && !popup.closed) {
     popup.location.href = url;
-    return;
+    return true;
   }
-  // A popup may be blocked after an awaited request. Falling back to the
-  // current tab is explicit and deterministic; it must never leave a blank
-  // tab behind or silently do nothing.
-  window.location.assign(url);
+  // Do not navigate the application away after an awaited request. The
+  // caller renders a direct link when the browser blocks the new tab.
+  return false;
 }
 
 export function DispatchWorkspace({ tickets, orders, technicians, locations, locationContacts, pendingReviews, unlinkedTechnicians, unavailableTechnicians, initialTicketId }: Props) {
@@ -140,7 +139,9 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     // Keep a live WindowProxy so the user-gesture popup can be navigated after
     // the server confirms persistence. `noopener` makes Chrome return null,
     // leaving an uncontrollable about:blank tab behind.
-    const whatsappPopup = mode === "automatic" ? window.open("about:blank", "_blank") : null;
+    // Reserve a real WhatsApp page synchronously. A blank popup is confusing
+    // and can remain visible when the API rejects the dispatch.
+    const whatsappPopup = mode === "automatic" ? window.open("https://wa.me/", "_blank") : null;
     setSubmitting(true);
     setDispatchPhase("saving");
     setMessage("");
@@ -165,12 +166,19 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         }),
       });
       if (!response.ok) {
-        const result = await response.json().catch(() => ({})) as { code?: string };
-        setMessage(dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}). Atualize a fila e tente novamente.`);
+        const result = await response.json().catch(() => ({})) as { code?: string; requestId?: string; phase?: string; persisted?: boolean; dispatchId?: string; messageText?: string };
+        const diagnostic = [result.requestId ? `requestId ${result.requestId}` : null, result.phase ? `fase ${result.phase}` : null].filter(Boolean).join(" · ");
+        setMessage(`${dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}).`}${result.persisted ? " O despacho foi persistido; não repita sem atualizar a fila." : ""}${diagnostic ? ` [${diagnostic}]` : ""}`);
+        if (result.messageText) setManualMessage(result.messageText);
         if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
         return;
       }
-      const result = await response.json() as { dispatch?: { service_order_id?: string; order_number?: string }; accessUrl?: string; messageText?: string };
+      const result = await response.json() as { success?: boolean; persisted?: boolean; requestId?: string; dispatch?: { service_order_id?: string; order_number?: string; route_stop_id?: string }; accessUrl?: string; messageText?: string };
+      if (result.success !== true || result.persisted !== true) {
+        if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
+        setMessage(`O servidor não confirmou a persistência do despacho.${result.requestId ? ` [requestId ${result.requestId}]` : ""}`);
+        return;
+      }
       if (mode === "manual") setDispatchPhase("generating");
       const dispatchedTicket = selected;
       const dispatchedTechnician = selectedTechnician;
@@ -214,10 +222,12 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
             setMessage("Despacho salvo. Não foi possível copiar automaticamente; use o campo abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp.");
           }
         } else {
-          openWhatsAppConversation(url, whatsappPopup);
+          const opened = openWhatsAppConversation(url, whatsappPopup);
+          if (!opened) setMessage(`Despacho salvo. O navegador bloqueou a nova aba; use “Abrir o WhatsApp manualmente”.${result.requestId ? ` [requestId ${result.requestId}]` : ""}`);
         }
         return;
       } else {
+        if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
         setMessage("Visita agendada, mas o técnico não possui telefone válido cadastrado para WhatsApp.");
       }
       setLastDispatch({ ticket: dispatchedTicket, technician: dispatchedTechnician, location: dispatchedLocation, contact: dispatchedContact, date: scheduledDate, shift, accessUrl, accessCode });

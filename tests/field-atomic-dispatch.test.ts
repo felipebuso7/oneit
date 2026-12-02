@@ -21,7 +21,7 @@ describe("despacho transacional de Field", () => {
     expect(api).toContain("DISPATCH_REFERENCE_INVALID");
     expect(api).toContain("DISPATCH_STATE_CONFLICT");
     expect(api).toContain("hasSameOrigin");
-    expect(api).toContain('deliveryMode: z.enum(["automatic", "manual"])');
+    expect(api).toContain('z.enum(["automatic", "manual"])');
     expect(api).toContain("dispatch_request_id");
     expect(api).toContain("pending_manual_send");
   });
@@ -51,5 +51,16 @@ describe("despacho transacional de Field", () => {
     expect(component).toContain('dispatch(mode: "automatic" | "manual")');
     expect(component).toContain('dispatch("automatic")');
     expect(component).not.toContain('dispatch("whatsapp")');
+    expect(component).not.toContain('window.open("about:blank"');
+    expect(component).not.toContain("window.location.assign(url)");
+  });
+
+  it("expõe confirmação de persistência e normaliza cliente legado", () => {
+    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    expect(api).toContain('value === "whatsapp" ? "automatic" : value');
+    expect(api).toContain('success: true');
+    expect(api).toContain('persisted: true');
+    expect(api).toContain('phase: "message_generation"');
+    expect(api).toContain('DISPATCH_INTERNAL_ERROR');
   });
 });
