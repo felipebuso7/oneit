@@ -21,5 +21,28 @@ describe("despacho transacional de Field", () => {
     expect(api).toContain("DISPATCH_REFERENCE_INVALID");
     expect(api).toContain("DISPATCH_STATE_CONFLICT");
     expect(api).toContain("hasSameOrigin");
+    expect(api).toContain('deliveryMode: z.enum(["automatic", "manual"])');
+    expect(api).toContain("dispatch_request_id");
+    expect(api).toContain("pending_manual_send");
+  });
+
+  it("mantém o estado de entrega manual aditivo e auditável", () => {
+    const migration = readFileSync("supabase/migrations/20261202160000_manual_dispatch_delivery_state.sql", "utf8");
+    expect(migration).toContain("dispatch_delivery_mode");
+    expect(migration).toContain("dispatch_message_status");
+    expect(migration).toContain("service_orders_dispatch_request_unique");
+    expect(migration).toContain("pending_manual_send");
+  });
+
+  it("mantém o fallback manual sem navegação automática e com estados de loading", () => {
+    const component = readFileSync("src/app/(portal)/portal/field-service/dispatch-workspace.tsx", "utf8");
+    expect(component).toContain("Vincular manualmente e copiar mensagem");
+    expect(component).toContain("Salvando despacho e agendamento");
+    expect(component).toContain("Gerando mensagem");
+    expect(component).toContain("Copiar mensagem novamente");
+    expect(component).toContain("Ela ainda não foi enviada ao técnico pelo WhatsApp");
+    expect(component).toContain("navigator.clipboard");
+    expect(component).toContain("setSubmitting(false)");
+    expect(component).not.toContain('window.open("about:blank")');
   });
 });

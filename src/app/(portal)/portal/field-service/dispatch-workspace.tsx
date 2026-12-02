@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { fieldStage, isInField } from "@/domain/dashboard/field-stage";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { isShareableAccessLink, whatsappRecipient } from "@/lib/field-service/dispatch-sharing";
 import { buildWhatsAppMessage, buildWhatsAppUrl } from "@/lib/field-service/whatsapp-message";
 import { ScheduledOrderManagement } from "@/components/field-service/scheduled-order-management";
@@ -32,6 +32,9 @@ const dispatchErrors: Record<string, string> = {
   DISPATCH_REFERENCE_INVALID: "Confira técnico, polo e horários selecionados.",
   DISPATCH_MAPPING_UNAVAILABLE: "A configuração do técnico ainda não está disponível no ambiente. O despacho não foi confirmado.",
   DISPATCH_DATABASE_ERROR: "O banco recusou o despacho. Nenhuma nova OS foi confirmada; tente novamente após atualizar a fila.",
+  DISPATCH_PHONE_REQUIRED: "Informe um telefone WhatsApp válido para este técnico antes de salvar o despacho manual.",
+  DISPATCH_METADATA_UNAVAILABLE: "O despacho foi interrompido porque os metadados de entrega não puderam ser confirmados. Atualize a fila antes de tentar novamente.",
+  PARTNER_ACCESS_DATABASE_ERROR: "O despacho foi salvo, mas o acesso seguro do técnico não foi gerado. Não copie uma mensagem incompleta; atualize a fila e tente novamente.",
   PARTNER_WHATSAPP_REQUIRED: "Informe o WhatsApp do técnico parceiro para encaminhar este atendimento.",
 };
 
@@ -60,6 +63,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
   const [manualMessage, setManualMessage] = useState<string | null>(null);
   const [manualMessageCopied, setManualMessageCopied] = useState(false);
+  const [dispatchPhase, setDispatchPhase] = useState<"idle" | "saving" | "generating" | "copying">("idle");
+  const manualMessageRef = useRef<HTMLTextAreaElement>(null);
   const [lastDispatch, setLastDispatch] = useState<DispatchSummary | null>(null);
   const [resendingOrderId, setResendingOrderId] = useState<string | null>(null);
   const ordersByTicket = useMemo(() => new Map(orders.map((order) => [order.ticket_id, order])), [orders]);
@@ -116,9 +121,11 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     }
     const recipient = whatsappRecipient(selectedTechnician.is_partner ? normalizedPartnerWhatsapp : (selectedTechnician.phone || selectedTechnician.mobile || ""));
     setSubmitting(true);
+    setDispatchPhase("saving");
     setMessage("");
     setManualMessage(null);
     setManualMessageCopied(false);
+    const idempotencyKey = mode === "manual" ? `${selected.id}:${technicianId}:${scheduledDate}:${shift}` : undefined;
     try {
       const response = await fetchWithTimeout("/api/field-service/dispatch", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -132,6 +139,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           localContactPhone: contactsByLocationId.get(locationId)?.mobile || contactsByLocationId.get(locationId)?.phone,
           partnerWhatsapp: selectedTechnician.is_partner ? normalizedPartnerWhatsapp : null,
           partnerOrderNumber: selectedTechnician.is_partner ? partnerOrderNumber : null,
+          deliveryMode: mode,
+          idempotencyKey,
         }),
       });
       if (!response.ok) {
@@ -139,14 +148,15 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         setMessage(dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}). Atualize a fila e tente novamente.`);
         return;
       }
-      const result = await response.json() as { dispatch?: { service_order_id?: string; order_number?: string } };
+      const result = await response.json() as { dispatch?: { service_order_id?: string; order_number?: string }; accessUrl?: string; messageText?: string };
+      if (mode === "manual") setDispatchPhase("generating");
       const dispatchedTicket = selected;
       const dispatchedTechnician = selectedTechnician;
       const dispatchedLocation = locationsById.get(locationId);
       const dispatchedContact = contactsByLocationId.get(locationId);
-      let accessUrl: string | null = null;
+      let accessUrl: string | null = result.accessUrl ?? null;
       let accessCode: string | null = null;
-      if (result.dispatch?.service_order_id) {
+      if (!accessUrl && result.dispatch?.service_order_id) {
         try {
           const accessResponse = await fetchWithTimeout("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: result.dispatch.service_order_id, validForMinutes: 480 }) }, 12000);
           const accessPayload = await accessResponse.json().catch(() => ({})) as { access?: { token?: string; code?: string } };
@@ -163,18 +173,21 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       }
       if (recipient) {
         const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-        const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
+        const body = result.messageText ?? buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
         // A navigation in the current tab cannot be blocked as a popup and
         // avoids leaving a reserved about:blank tab when the API calls finish.
         if (mode === "manual") {
           setManualMessage(body);
+          setDispatchPhase("copying");
           try {
+            if (!navigator.clipboard?.writeText) throw new Error("CLIPBOARD_UNAVAILABLE");
             await navigator.clipboard.writeText(body);
             setManualMessageCopied(true);
             setMessage("Despacho salvo. Mensagem copiada. Ela ainda não foi enviada pelo WhatsApp.");
           } catch {
+            window.setTimeout(() => manualMessageRef.current?.select(), 0);
             setMessage("Despacho salvo. Não foi possível copiar automaticamente; use o campo abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp.");
           }
         } else {
@@ -188,10 +201,11 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setMessage(`Visita agendada para ${dispatchedTechnician.full_name}. WhatsApp preparado com o link público seguro da OS.`);
       setSelectedId(null);
       router.refresh();
-    } catch {
-      setMessage("Não foi possível concluir o despacho agora. A operação não foi confirmada; verifique a conexão e tente novamente.");
+    } catch (error) {
+      setMessage(error instanceof DOMException && error.name === "AbortError" ? "A operação demorou além do limite. Verifique a fila antes de tentar novamente; nenhum novo despacho foi confirmado nesta tentativa." : "Não foi possível concluir o despacho agora. A operação não foi confirmada; verifique a conexão e tente novamente.");
     } finally {
       setSubmitting(false);
+      setDispatchPhase("idle");
     }
   }
 
@@ -202,6 +216,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setManualMessageCopied(true);
       setMessage("Despacho salvo. Mensagem copiada novamente. Ela ainda não foi enviada pelo WhatsApp.");
     } catch {
+      window.setTimeout(() => manualMessageRef.current?.select(), 0);
       setMessage("Despacho salvo. Selecione o texto abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp.");
     }
   }
@@ -286,9 +301,9 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1"><label className="block text-sm font-medium">Data agendada<input required type="date" value={scheduledDate} onChange={(event) => setScheduledDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label><label className="block text-sm font-medium">Horário<select required value={shift} onChange={(event) => setShift(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2"><option value="">Selecione o período</option>{Object.entries(shiftWindows).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label></div>
           <p className="text-xs text-slate-500">A agenda registra a janela do período escolhido e valida conflitos automaticamente.</p>
           <button type="submit" disabled={submitting} className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 hover:shadow-md disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">{submitting ? "Agendando…" : "Agendar visita e encaminhar por WhatsApp"}</button>
-          <button type="button" disabled={submitting} onClick={() => void dispatch("manual")} className="w-full rounded-xl border border-sky-800 bg-white px-4 py-3 text-sm font-bold text-sky-900 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-60">Vincular manualmente e copiar mensagem</button>
+          <button type="button" disabled={submitting} onClick={() => void dispatch("manual")} className="w-full rounded-xl border border-sky-800 bg-white px-4 py-3 text-sm font-bold text-sky-900 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-60">{dispatchPhase === "saving" ? "Salvando despacho e agendamento…" : dispatchPhase === "generating" ? "Gerando mensagem…" : dispatchPhase === "copying" ? "Copiando mensagem…" : "Vincular manualmente e copiar mensagem"}</button>
           <p className="text-xs text-slate-600">Salva o técnico e o agendamento e copia uma mensagem pronta para envio manual pelo WhatsApp.</p>
-          {manualMessage ? <div className="rounded-lg border border-sky-200 bg-sky-50 p-3" role="status" aria-live="polite"><p className="text-sm font-semibold text-sky-950">Despacho salvo</p><p className="text-xs text-sky-900">{manualMessageCopied ? "Mensagem copiada." : "Mensagem disponível para cópia."} Ela ainda não foi enviada pelo WhatsApp.</p><textarea readOnly value={manualMessage} rows={8} className="mt-2 w-full rounded border border-sky-200 bg-white p-2 text-xs text-slate-800" aria-label="Mensagem pronta para envio manual"/><button type="button" onClick={() => void copyManualMessage()} className="mt-2 rounded border border-sky-800 px-3 py-2 text-xs font-semibold text-sky-900 hover:bg-white">Copiar novamente</button></div> : null}
+          {manualMessage ? <div className="rounded-lg border border-sky-200 bg-sky-50 p-3" role="status" aria-live="polite"><p className="text-sm font-semibold text-sky-950">Despacho salvo com sucesso</p><p className="text-xs text-sky-900">Técnico: {selectedTechnician?.full_name ?? "-"} · Data: {scheduledDate || "-"} · Horário: {shiftWindows[shift]?.label ?? (shift || "-")}</p><p className="text-xs text-sky-900">{manualMessageCopied ? "Mensagem pronta para envio manual e copiada." : "Mensagem pronta para envio manual."} Ela ainda não foi enviada ao técnico pelo WhatsApp.</p><textarea ref={manualMessageRef} readOnly value={manualMessage} rows={8} className="mt-2 w-full rounded border border-sky-200 bg-white p-2 text-xs text-slate-800" aria-label="Mensagem pronta para envio manual"/><button type="button" onClick={() => void copyManualMessage()} className="mt-2 rounded border border-sky-800 px-3 py-2 text-xs font-semibold text-sky-900 hover:bg-white">Copiar mensagem novamente</button></div> : null}
         </form>}
       </aside>
     </div>
