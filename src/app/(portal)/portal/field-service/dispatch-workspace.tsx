@@ -166,8 +166,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         }),
       });
       if (!response.ok) {
-        const result = await response.json().catch(() => ({})) as { code?: string; requestId?: string; phase?: string; persisted?: boolean; dispatchId?: string; messageText?: string };
-        const diagnostic = [result.requestId ? `requestId ${result.requestId}` : null, result.phase ? `fase ${result.phase}` : null].filter(Boolean).join(" · ");
+        const result = await response.json().catch(() => ({})) as { code?: string; requestId?: string; phase?: string; diagnosticCode?: string; persisted?: boolean; dispatchId?: string; messageText?: string };
+        const diagnostic = [result.requestId ? `requestId ${result.requestId}` : null, result.phase ? `fase ${result.phase}` : null, result.diagnosticCode ? `db ${result.diagnosticCode}` : null].filter(Boolean).join(" · ");
         setMessage(`${dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}).`}${result.persisted ? " O despacho foi persistido; não repita sem atualizar a fila." : ""}${diagnostic ? ` [${diagnostic}]` : ""}`);
         if (result.messageText) setManualMessage(result.messageText);
         if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
