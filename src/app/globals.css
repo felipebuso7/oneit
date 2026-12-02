@@ -1051,6 +1051,14 @@ form[action*="saveExecution"] select { min-height: 44px; border-color: #c7d6da; 
 form[action*="saveExecution"] textarea:focus-visible,
 form[action*="saveExecution"] input:focus-visible,
 form[action*="saveExecution"] select:focus-visible { outline: 3px solid rgba(11, 75, 120, .22); outline-offset: 1px; border-color: #0b4b78; }
+
+.field-guided-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid #d8e3e6; border-radius: 12px; background: #f6f9fa; }
+.field-guided-nav button { min-height: 48px; display: grid; place-items: center; gap: 2px; border-radius: 8px; color: #52636a; font-size: 11px; font-weight: 600; line-height: 1.1; }
+.field-guided-nav button span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: #e3ecef; color: #26434d; font-size: 11px; }
+.field-guided-nav button.is-active { background: #fff; color: #0b4b78; box-shadow: 0 1px 3px rgba(8, 47, 64, .12); }
+.field-guided-nav button.is-active span { background: #0b4b78; color: #fff; }
+.field-guided-nav button small { color: #177245; font-size: 12px; }
+@media (max-width: 420px) { .field-guided-nav button { font-size: 10px; } .field-guided-nav { gap: 2px; } }
 .oneit-sidebar-chevron { width: 7px; height: 7px; flex: 0 0 auto; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg) translateY(-2px); transition: transform var(--oneit-duration-fast) var(--oneit-ease-standard); }
 .oneit-sidebar-chevron.is-open { transform: rotate(225deg) translateY(-1px); }
 [data-oneit-shell="portal"] { box-shadow: 1px 0 4px rgb(23 35 43 / 0.04); }
