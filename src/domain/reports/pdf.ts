@@ -69,7 +69,28 @@ export async function renderFieldServiceRtoPdf(snapshot: FieldServiceRtoSnapshot
   };
   header();
   const ensureSpace = (required: number) => { if (y < 62 + required) { page = document.addPage([width, height]); y = height - 116; header(); } };
-  const text = (value: string, size = 9, strong = false, color = rgb(0.12, 0.15, 0.2)) => { ensureSpace(size + 8); page.drawText(safeText(value).slice(0, 140), { x: margin, y, size, font: strong ? bold : font, color }); y -= size + 6; };
+  const text = (value: string, size = 9, strong = false, color = rgb(0.12, 0.15, 0.2)) => {
+    const selectedFont = strong ? bold : font;
+    const maxWidth = width - (2 * margin);
+    const words = safeText(value).split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let line = "";
+    for (const word of words.length ? words : [""]) {
+      const chunks: string[] = [];
+      let chunk = "";
+      for (const character of word) {
+        const candidate = chunk + character;
+        if (selectedFont.widthOfTextAtSize(candidate, size) > maxWidth && chunk) { chunks.push(chunk); chunk = character; } else chunk = candidate;
+      }
+      if (chunk || !chunks.length) chunks.push(chunk);
+      for (const part of chunks) {
+        const candidate = line ? `${line} ${part}` : part;
+        if (selectedFont.widthOfTextAtSize(candidate, size) > maxWidth && line) { lines.push(line); line = part; } else line = candidate;
+      }
+    }
+    if (line || !lines.length) lines.push(line);
+    for (const wrapped of lines) { ensureSpace(size + 8); page.drawText(wrapped, { x: margin, y, size, font: selectedFont, color }); y -= size + 6; }
+  };
   const section = (value: string) => { ensureSpace(42); y -= 6; page.drawRectangle({ x: margin, y: y - 6, width: width - (2 * margin), height: 22, color: rgb(0.02, 0.17, 0.35) }); page.drawText(safeText(value), { x: margin + 8, y, size: 10, font: bold, color: rgb(1, 1, 1) }); y -= 34; };
   const money = (value: number) => `R$ ${value.toFixed(2).replace(".", ",")}`;
   const dateTime = (value: string | null | undefined) => {

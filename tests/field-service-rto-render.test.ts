@@ -77,4 +77,14 @@ describe("RTO Field Service", () => {
     expect(source).toContain("y -= 6");
     expect(source).toContain("y -= 34");
   });
+
+  it("quebra textos longos dentro das margens do PDF", async () => {
+    const snapshot = fieldServiceRtoSnapshotSchema.parse({
+      service_order_id: "00000000-0000-4000-8000-000000000001", ticket_id: "00000000-0000-4000-8000-000000000002", order_number: "OS-LONG", status: "VALIDATED",
+      execution_report: "Texto muito longo ".repeat(400), evidence: [], lpu_lines: [],
+    });
+    const pdf = await renderFieldServiceRtoPdf(snapshot);
+    const document = await PDFDocument.load(pdf);
+    expect(document.getPages().length).toBeGreaterThan(1);
+  });
 });
