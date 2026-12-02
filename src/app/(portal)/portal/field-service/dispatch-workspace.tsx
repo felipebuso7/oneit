@@ -53,14 +53,14 @@ async function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}
   }
 }
 
-function openWhatsAppConversation(url: string, popup: Window | null) {
-  if (popup && !popup.closed) {
-    popup.location.href = url;
-    return true;
+function isWhatsAppConversationUrl(value: string) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" && ["wa.me", "api.whatsapp.com", "web.whatsapp.com"].includes(parsed.hostname.toLowerCase())
+      && Boolean(parsed.searchParams.get("text"));
+  } catch {
+    return false;
   }
-  // Do not navigate the application away after an awaited request. The
-  // caller renders a direct link when the browser blocks the new tab.
-  return false;
 }
 
 export function DispatchWorkspace({ tickets, orders, technicians, locations, locationContacts, pendingReviews, unlinkedTechnicians, unavailableTechnicians, initialTicketId }: Props) {
@@ -79,6 +79,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const [manualMessage, setManualMessage] = useState<string | null>(null);
   const [manualMessageCopied, setManualMessageCopied] = useState(false);
   const [dispatchPhase, setDispatchPhase] = useState<"idle" | "saving" | "generating" | "copying">("idle");
+  const [dispatchDiagnostics, setDispatchDiagnostics] = useState<{ requestId?: string; phase?: string; code?: string; diagnosticCode?: string; dispatchId?: string; scheduleId?: string | null; persisted?: boolean; httpStatus?: number } | null>(null);
   const manualMessageRef = useRef<HTMLTextAreaElement>(null);
   const [lastDispatch, setLastDispatch] = useState<DispatchSummary | null>(null);
   const [resendingOrderId, setResendingOrderId] = useState<string | null>(null);
@@ -133,20 +134,12 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       return;
     }
     const recipient = whatsappRecipient(selectedTechnician.is_partner ? normalizedPartnerWhatsapp : (selectedTechnician.phone || selectedTechnician.mobile || ""));
-    // Open the automatic target synchronously with the user gesture. If the
-    // browser blocks it, openWhatsAppConversation() falls back to this tab
-    // after the server confirms persistence.
-    // Keep a live WindowProxy so the user-gesture popup can be navigated after
-    // the server confirms persistence. `noopener` makes Chrome return null,
-    // leaving an uncontrollable about:blank tab behind.
-    // Reserve a real WhatsApp page synchronously. A blank popup is confusing
-    // and can remain visible when the API rejects the dispatch.
-    const whatsappPopup = mode === "automatic" ? window.open("https://wa.me/", "_blank") : null;
     setSubmitting(true);
     setDispatchPhase("saving");
     setMessage("");
     setManualMessage(null);
     setManualMessageCopied(false);
+    setDispatchDiagnostics(null);
     const idempotencyKey = `${selected.id}:${technicianId}:${scheduledDate}:${shift}`;
     try {
       const response = await fetchWithTimeout("/api/field-service/dispatch", {
@@ -157,8 +150,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           locationId: effectiveLocationId,
           plannedStartAt: plannedStartAt.toISOString(),
           plannedEndAt: plannedEndAt.toISOString(),
-          localContactName: contactsByLocationId.get(effectiveLocationId)?.name,
-          localContactPhone: contactsByLocationId.get(effectiveLocationId)?.mobile || contactsByLocationId.get(effectiveLocationId)?.phone,
+          localContactName: contactsByLocationId.get(locationId)?.name,
+          localContactPhone: contactsByLocationId.get(locationId)?.mobile || contactsByLocationId.get(locationId)?.phone,
           partnerWhatsapp: selectedTechnician.is_partner ? normalizedPartnerWhatsapp : null,
           partnerOrderNumber: selectedTechnician.is_partner ? partnerOrderNumber : null,
           deliveryMode: mode,
@@ -166,16 +159,16 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         }),
       });
       if (!response.ok) {
-        const result = await response.json().catch(() => ({})) as { code?: string; requestId?: string; phase?: string; diagnosticCode?: string; persisted?: boolean; dispatchId?: string; messageText?: string };
+        const result = await response.json().catch(() => ({})) as { code?: string; requestId?: string; phase?: string; diagnosticCode?: string; persisted?: boolean; dispatchId?: string; scheduleId?: string | null; messageText?: string };
+        setDispatchDiagnostics({ ...result, httpStatus: response.status });
         const diagnostic = [result.requestId ? `requestId ${result.requestId}` : null, result.phase ? `fase ${result.phase}` : null, result.diagnosticCode ? `db ${result.diagnosticCode}` : null].filter(Boolean).join(" · ");
         setMessage(`${dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}).`}${result.persisted ? " O despacho foi persistido; não repita sem atualizar a fila." : ""}${diagnostic ? ` [${diagnostic}]` : ""}`);
         if (result.messageText) setManualMessage(result.messageText);
-        if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
         return;
       }
-      const result = await response.json() as { success?: boolean; persisted?: boolean; metadataPersisted?: boolean; requestId?: string; dispatch?: { service_order_id?: string; order_number?: string; route_stop_id?: string }; accessUrl?: string; messageText?: string };
+      const result = await response.json() as { success?: boolean; persisted?: boolean; metadataPersisted?: boolean; requestId?: string; dispatch?: { service_order_id?: string; order_number?: string; route_stop_id?: string }; dispatchId?: string; scheduleId?: string | null; deliveryMode?: string; messageStatus?: string; accessUrl?: string; messageText?: string; phase?: string; diagnosticCode?: string };
+      setDispatchDiagnostics({ requestId: result.requestId, phase: result.phase ?? "response", code: result.success === true ? undefined : "INVALID_RESPONSE", diagnosticCode: result.diagnosticCode, dispatchId: result.dispatchId ?? result.dispatch?.service_order_id, scheduleId: result.scheduleId ?? result.dispatch?.route_stop_id, persisted: result.persisted, httpStatus: response.status });
       if (result.success !== true || result.persisted !== true) {
-        if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
         setMessage(`O servidor não confirmou a persistência do despacho.${result.requestId ? ` [requestId ${result.requestId}]` : ""}`);
         return;
       }
@@ -201,7 +194,10 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       }
       if (!accessUrl || !isShareableAccessLink(accessUrl)) {
         setMessage("A visita foi registrada, mas o link público seguro não foi gerado. Não foi aberto um link autenticado por engano; gere um novo acesso antes de comunicar o técnico.");
-        if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
+        if (mode === "manual" && result.messageText) {
+          setManualMessage(result.messageText);
+          window.setTimeout(() => manualMessageRef.current?.select(), 0);
+        }
         router.refresh();
         return;
       }
@@ -209,6 +205,13 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
         const body = result.messageText ?? buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
+        if (!isWhatsAppConversationUrl(url)) {
+          setMessage("O despacho foi salvo, mas a URL final do WhatsApp foi rejeitada por segurança. Use a mensagem manual exibida abaixo.");
+          setManualMessage(body);
+          setDispatchDiagnostics((current) => current ? { ...current, phase: "whatsapp_url_validation", diagnosticCode: "INVALID_WHATSAPP_URL" } : current);
+          window.setTimeout(() => manualMessageRef.current?.select(), 0);
+          return;
+        }
         setWhatsappUrl(url);
         // A navigation in the current tab cannot be blocked as a popup and
         // avoids leaving a reserved about:blank tab when the API calls finish.
@@ -225,12 +228,13 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
             setMessage(`Despacho salvo${result.metadataPersisted === false ? " (metadados de entrega legados não disponíveis)" : ""}. Não foi possível copiar automaticamente; use o campo abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp.`);
           }
         } else {
-          const opened = openWhatsAppConversation(url, whatsappPopup);
+          // Open only the validated final URL after persistence. Never reserve
+          // an empty tab before the API response, which caused about:blank.
+          const opened = window.open(url, "_blank", "noopener,noreferrer");
           if (!opened) setMessage(`Despacho salvo. O navegador bloqueou a nova aba; use “Abrir o WhatsApp manualmente”.${result.requestId ? ` [requestId ${result.requestId}]` : ""}`);
         }
         return;
       } else {
-        if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
         setMessage("Visita agendada, mas o técnico não possui telefone válido cadastrado para WhatsApp.");
       }
       setLastDispatch({ ticket: dispatchedTicket, technician: dispatchedTechnician, location: dispatchedLocation, contact: dispatchedContact, date: scheduledDate, shift, accessUrl, accessCode });
@@ -238,8 +242,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setSelectedId(null);
       router.refresh();
     } catch (error) {
-      if (whatsappPopup && !whatsappPopup.closed) whatsappPopup.close();
       setMessage(error instanceof DOMException && error.name === "AbortError" ? "A operação demorou além do limite. Verifique a fila antes de tentar novamente; nenhum novo despacho foi confirmado nesta tentativa." : "Não foi possível concluir o despacho agora. A operação não foi confirmada; verifique a conexão e tente novamente.");
+      setDispatchDiagnostics((current) => current ?? { phase: "client_exception", diagnosticCode: error instanceof Error ? error.name : "UNKNOWN_CLIENT_ERROR", persisted: false });
     } finally {
       setSubmitting(false);
       setDispatchPhase("idle");
@@ -311,7 +315,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       <Metric label="Em campo" count={active.filter((order) => isInField(order.status, "order")).length} />
       <Link href="/portal/review" className="rounded-xl border border-slate-200 bg-white p-4 hover:border-sky-300"><span className="block text-sm text-slate-600">Aguardando validação</span><strong className="mt-1 block text-2xl text-slate-900">{pendingReviews.length}</strong></Link>
     </div>
-    {message ? <div role="status" aria-live="polite" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">{message}{whatsappUrl ? <><a href={whatsappUrl} target="_blank" rel="noreferrer" className="mt-2 block font-semibold underline">Abrir o WhatsApp manualmente</a><span className="mt-1 block text-xs">O OneIT não considera a mensagem enviada até que o WhatsApp seja confirmado pelo operador.</span></> : null}</div> : null}
+    {message ? <div role="status" aria-live="polite" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">{message}{whatsappUrl ? <><a href={whatsappUrl} target="_blank" rel="noreferrer" className="mt-2 block font-semibold underline">Abrir o WhatsApp manualmente</a><span className="mt-1 block text-xs">O OneIT não considera a mensagem enviada até que o WhatsApp seja confirmado pelo operador.</span></> : null}{dispatchDiagnostics ? <dl className="mt-3 grid gap-x-4 gap-y-1 border-t border-sky-200 pt-2 text-xs text-sky-900 sm:grid-cols-2"><div><dt className="font-semibold">Etapa</dt><dd>{dispatchDiagnostics.phase ?? "-"}</dd></div><div><dt className="font-semibold">HTTP</dt><dd>{dispatchDiagnostics.httpStatus ?? "-"}</dd></div><div><dt className="font-semibold">requestId</dt><dd className="break-all">{dispatchDiagnostics.requestId ?? "-"}</dd></div><div><dt className="font-semibold">Código</dt><dd>{dispatchDiagnostics.code ?? dispatchDiagnostics.diagnosticCode ?? "-"}</dd></div><div><dt className="font-semibold">Despacho</dt><dd className="break-all">{dispatchDiagnostics.dispatchId ?? "-"}</dd></div><div><dt className="font-semibold">Agendamento</dt><dd className="break-all">{dispatchDiagnostics.scheduleId ?? "-"}</dd></div><div><dt className="font-semibold">Persistência</dt><dd>{dispatchDiagnostics.persisted === true ? "confirmada" : dispatchDiagnostics.persisted === false ? "não confirmada" : "-"}</dd></div></dl> : null}</div> : null}
     {lastDispatch ? <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-label="Despacho confirmado"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Visita agendada e comunicação preparada</p><h2 className="mt-1 font-semibold text-emerald-950">{lastDispatch.ticket.ticket_number} · {lastDispatch.technician.full_name}</h2><p className="mt-1 text-sm text-emerald-900">{lastDispatch.location?.city ?? "Local não informado"} · {new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={resendLastDispatch} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Reenviar pelo WhatsApp</button>{whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-800">Abrir WhatsApp</a> : null}</div></div><p className="mt-2 text-xs text-emerald-800">A visita foi salva. Se o navegador bloquear a nova aba, use “Abrir WhatsApp” para abrir a conversa com a mensagem preparada.</p></section> : null}
     <div className="flex justify-end"><button type="button" onClick={() => router.refresh()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-900">Atualizar fila</button></div>
     <ScheduledOrderManagement orders={active} tickets={tickets} technicians={technicians} />

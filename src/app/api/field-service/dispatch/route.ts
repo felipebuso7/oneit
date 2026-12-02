@@ -28,7 +28,9 @@ const isLegacySchemaError = (error: { code?: string | null; message?: string | n
   return /column .* does not exist|relation .* does not exist|schema cache|PGRST202|PGRST204/i.test(value);
 };
 
-async function prepareManualMessage(supabase: Awaited<ReturnType<typeof createClient>>, request: Request, requestId: string, serviceOrderId: string, ticketReference: { ticket_number: string; title: string; requester_contact_name?: string | null; requester_contact_phone?: string | null }, technician: { full_name: string; phone?: string | null }, locationId: string, plannedStartAt: string, partnerWhatsapp: string | null, partnerOrderNumber: string | null, orderNumber: string) {
+type ManualMessageResult = { accessUrl?: string; messageText?: string; error?: string; diagnosticCode?: string };
+
+async function prepareManualMessage(supabase: Awaited<ReturnType<typeof createClient>>, request: Request, requestId: string, serviceOrderId: string, ticketReference: { ticket_number: string; title: string; requester_contact_name?: string | null; requester_contact_phone?: string | null }, technician: { full_name: string; phone?: string | null }, locationId: string, plannedStartAt: string, partnerWhatsapp: string | null, partnerOrderNumber: string | null, orderNumber: string): Promise<ManualMessageResult> {
   const { data: accessData, error: accessError } = await supabase.rpc("create_service_order_partner_access", { target_service_order_id: serviceOrderId, target_supplier_id: null, target_valid_for_minutes: 480 });
   const access = Array.isArray(accessData) ? accessData[0] : null;
   if (accessError || !access?.access_token || !access.access_code) {
@@ -130,7 +132,9 @@ async function dispatchPost(request: Request, requestId: string) {
     if (existingByKeyError && !isLegacySchemaError(existingByKeyError)) return reply(503, "DISPATCH_DATABASE_ERROR", requestId, { phase: "idempotency_lookup", persisted: false, diagnosticCode: existingByKeyError.code });
     if (existingByKeyError) console.warn("[field-service/dispatch] idempotency column unavailable; relying on atomic ticket guard", { requestId, code: existingByKeyError.code, message: existingByKeyError.message });
     if (existingByKey) {
-      const manual = await prepareManualMessage(supabase, request, requestId, existingByKey.id, ticketReference, operationalTechnician, value.locationId, value.plannedStartAt, value.partnerWhatsapp ?? null, value.partnerOrderNumber ?? null, existingByKey.order_number);
+      const manual = value.deliveryMode === "manual"
+        ? await prepareManualMessage(supabase, request, requestId, existingByKey.id, ticketReference, operationalTechnician, value.locationId, value.plannedStartAt, value.partnerWhatsapp ?? null, value.partnerOrderNumber ?? null, existingByKey.order_number)
+        : {};
       if (manual.error) return reply(manual.error === "DISPATCH_PHONE_REQUIRED" ? 422 : 503, manual.error, requestId, { phase: "message_generation", persisted: true, dispatchId: existingByKey.id, diagnosticCode: manual.diagnosticCode });
       return Response.json({ success: true, persisted: true, metadataPersisted: true, dispatch: { service_order_id: existingByKey.id, order_number: existingByKey.order_number }, dispatchId: existingByKey.id, scheduleId: null, deliveryMode: value.deliveryMode, messageStatus: value.deliveryMode === "manual" ? "pending_manual_send" : "automatic_send_failed", messageCopiedByServer: false, ...manual, requestId }, { status: 200, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
     }
@@ -237,7 +241,9 @@ async function dispatchPost(request: Request, requestId: string) {
       return reply(503, "DISPATCH_METADATA_UNAVAILABLE", requestId, { phase: "metadata_persistence", persisted: true, dispatchId: dispatch.service_order_id, scheduleId: dispatch.route_stop_id, diagnosticCode: metadataError?.code ?? "NO_ROW_UPDATED" });
       }
     }
-    const manual = await prepareManualMessage(supabase, request, requestId, dispatch.service_order_id, ticketReference, operationalTechnician, value.locationId, value.plannedStartAt, value.partnerWhatsapp ?? null, value.partnerOrderNumber ?? null, dispatch.order_number);
+    const manual = value.deliveryMode === "manual"
+      ? await prepareManualMessage(supabase, request, requestId, dispatch.service_order_id, ticketReference, operationalTechnician, value.locationId, value.plannedStartAt, value.partnerWhatsapp ?? null, value.partnerOrderNumber ?? null, dispatch.order_number)
+      : {};
     if (manual.error) return reply(manual.error === "DISPATCH_PHONE_REQUIRED" ? 422 : 503, manual.error, requestId, { phase: "message_generation", persisted: true, dispatchId: dispatch.service_order_id, scheduleId: dispatch.route_stop_id, metadataPersisted, diagnosticCode: manual.diagnosticCode });
     if (value.deliveryMode === "manual") {
       await supabase.from("audit_logs").insert({ organization_id: ticketReference.organization_id, actor_id: auth.user.id, action: "FIELD_DISPATCH_MANUAL_DELIVERY", entity_type: "service_order", entity_id: dispatch.service_order_id, after_value: { delivery_mode: "manual", message_status: "pending_manual_send", request_id: requestId, template_version: "field-service-whatsapp-v1" }, source: "WEB" });

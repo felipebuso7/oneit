@@ -44,6 +44,9 @@ describe("despacho transacional de Field", () => {
     expect(component).toContain("navigator.clipboard");
     expect(component).toContain("setSubmitting(false)");
     expect(component).not.toContain('window.open("about:blank")');
+    expect(component).not.toContain('window.open("https://wa.me/", "_blank")');
+    expect(component).toContain("isWhatsAppConversationUrl");
+    expect(component).toContain("dispatchDiagnostics");
   });
 
   it("recupera timeout após commit e não repete o despacho", () => {
