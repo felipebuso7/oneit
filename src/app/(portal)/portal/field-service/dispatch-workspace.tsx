@@ -116,7 +116,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     setWhatsappUrl(null);
   }
 
-  async function dispatch(mode: "whatsapp" | "manual") {
+  async function dispatch(mode: "automatic" | "manual") {
     if (!selected) { setMessage("Selecione um chamado na fila antes de agendar."); return; }
     if (!selectedTechnician || !technicianId) { setMessage("Selecione um técnico ativo para continuar."); return; }
     if (!effectiveLocationId) { setMessage("O chamado não possui um polo/localidade válido. Corrija o local antes de agendar."); return; }
@@ -140,7 +140,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     // Keep a live WindowProxy so the user-gesture popup can be navigated after
     // the server confirms persistence. `noopener` makes Chrome return null,
     // leaving an uncontrollable about:blank tab behind.
-    const whatsappPopup = mode === "whatsapp" ? window.open("about:blank", "_blank") : null;
+    const whatsappPopup = mode === "automatic" ? window.open("about:blank", "_blank") : null;
     setSubmitting(true);
     setDispatchPhase("saving");
     setMessage("");
@@ -314,7 +314,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       <aside aria-label="Planejar despacho" className="min-w-0 self-start rounded-xl border border-slate-200 bg-white p-5 xl:sticky xl:top-5">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold text-slate-900">Planejar visita</h2><p className="mt-1 text-xs text-slate-500">Selecione, agende e comunique em uma única etapa.</p></div><span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600">3 passos</span></div>
         <ol className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-slate-500" aria-label="Etapas do despacho"><li className={`rounded-md border px-2 py-2 ${selected ? "border-sky-200 bg-sky-50 text-sky-900" : "border-slate-200"}`}><span className="block text-xs font-bold">1</span>Selecionar</li><li className={`rounded-md border px-2 py-2 ${technicianId && scheduledDate && shift ? "border-sky-200 bg-sky-50 text-sky-900" : "border-slate-200"}`}><span className="block text-xs font-bold">2</span>Agendar</li><li className="rounded-md border border-slate-200 px-2 py-2"><span className="block text-xs font-bold">3</span>Comunicar</li></ol>
-        {!selected ? <p className="mt-3 text-sm text-slate-600">Selecione um chamado na fila para ver as opções de despacho.</p> : <form onSubmit={(event) => { event.preventDefault(); void dispatch("whatsapp"); }} className="mt-4 space-y-4">
+        {!selected ? <p className="mt-3 text-sm text-slate-600">Selecione um chamado na fila para ver as opções de despacho.</p> : <form onSubmit={(event) => { event.preventDefault(); void dispatch("automatic"); }} className="mt-4 space-y-4">
           <div><p className="text-sm font-semibold">{selected.ticket_number} · {selected.title}</p><p className="mt-1 text-sm text-slate-600">{locationsById.get(selected.location_id)?.city ?? "Local não definido"}</p></div>
           <div role="status" className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5"><p className="text-xs font-semibold uppercase tracking-wide text-sky-800">Próxima ação</p><p className="mt-1 text-sm font-semibold text-sky-950">{nextAction.title}</p><p className="mt-0.5 text-xs text-sky-900">{nextAction.description}</p></div>
           <div className="block text-sm font-medium"><span>Polo / localidade do chamado</span><div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800" aria-label="Polo ou localidade do chamado">{locationsById.get(effectiveLocationId)?.name ?? "Polo não informado"}{locationsById.get(effectiveLocationId)?.city ? ` · ${locationsById.get(effectiveLocationId)?.city}` : ""}</div><span className="mt-1 block text-xs font-normal text-slate-500">Puxado automaticamente do chamado. Para alterar, corrija a localidade no chamado antes do despacho.</span></div>

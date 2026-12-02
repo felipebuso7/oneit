@@ -45,4 +45,11 @@ describe("despacho transacional de Field", () => {
     expect(component).toContain("setSubmitting(false)");
     expect(component).not.toContain('window.open("about:blank")');
   });
+
+  it("usa o mesmo contrato de modo automático aceito pela API", () => {
+    const component = readFileSync("src/app/(portal)/portal/field-service/dispatch-workspace.tsx", "utf8");
+    expect(component).toContain('dispatch(mode: "automatic" | "manual")');
+    expect(component).toContain('dispatch("automatic")');
+    expect(component).not.toContain('dispatch("whatsapp")');
+  });
 });
