@@ -22,8 +22,17 @@ const schema = z.object({
   idempotencyKey: z.string().trim().min(16).max(120).optional(),
 });
 
-const reply = (status: number, payload: Record<string, unknown>, requestId: string) =>
-  Response.json({ success: false, requestId, ...payload }, { status, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
+const reply = (status: number, payload: Record<string, unknown>, requestId: string) => {
+  const code = typeof payload.code === "string" ? payload.code : "DISPATCH_INTERNAL_ERROR";
+  const phase = typeof payload.phase === "string" ? payload.phase : "request";
+  return Response.json({
+    success: false,
+    requestId,
+    ...payload,
+    message: typeof payload.message === "string" ? payload.message : code,
+    details: payload.details ?? { phase, diagnosticCode: payload.diagnosticCode ?? null },
+  }, { status, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
+};
 
 export async function POST(request: Request) {
   const requestId = crypto.randomUUID();
@@ -55,9 +64,9 @@ export async function POST(request: Request) {
       requestId,
       clientRequestId: parsed.data.requestId,
     });
-    if (!outcome.ok) {
-      const { status, ...payload } = outcome;
-      return reply(status, payload, requestId);
+    if (!outcome.success) {
+      const { httpStatus, ...payload } = outcome;
+      return reply(httpStatus, payload, requestId);
     }
     return Response.json(outcome, {
       status: outcome.alreadyPersisted ? 200 : 201,
@@ -70,6 +79,6 @@ export async function POST(request: Request) {
       message: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack : undefined,
     });
-    return reply(500, { code: "DISPATCH_INTERNAL_ERROR", phase: "unhandled", persisted: false }, requestId);
+    return reply(500, { code: "DISPATCH_INTERNAL_ERROR", phase: "unhandled", persisted: false, details: { phase: "unhandled" } }, requestId);
   }
 }

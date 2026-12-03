@@ -76,6 +76,7 @@ describe("despacho transacional de Field", () => {
     const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
     expect(domain).toContain("isLegacySchemaError");
     expect(domain).toContain("DISPATCH_SCHEMA_UNAVAILABLE");
+    expect(domain).toContain("DISPATCH_RLS_DENIED");
     expect(domain).toContain("metadataPersisted");
   });
 
@@ -94,7 +95,7 @@ describe("despacho transacional de Field", () => {
     expect(api).toContain('value === "whatsapp" ? "automatic" : value');
     expect(api).toContain("Response.json(outcome");
     expect(domain).toContain('persisted: true');
-    expect(domain).toContain('"message_generation"');
+    expect(domain).toContain('"message_generation_failed"');
     expect(api).toContain('DISPATCH_INTERNAL_ERROR');
   });
 
@@ -112,5 +113,18 @@ describe("despacho transacional de Field", () => {
     expect(migration).toContain("target_partner_whatsapp is not null or target_partner_order_number is not null");
     expect(migration).toContain("dispatch_ticket_to_field($1,$2,$3,$4,$5,$6,$7)");
     expect(api).toContain("requestId: z.string().uuid().optional()");
+  });
+
+  it("mantém o contrato backend unificado e desacopla persistência da mensagem", () => {
+    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
+    expect(api).toContain("if (!outcome.success)");
+    expect(api).toContain("message:");
+    expect(api).toContain("details:");
+    expect(domain).not.toContain("if (!message.ok)");
+    expect(domain).not.toContain("ok: true");
+    expect(domain).not.toContain("ok: false");
+    expect(domain).toContain('messageStatus: "message_generation_failed"');
+    expect(domain).toContain("technicianId: input.technicianId");
   });
 });

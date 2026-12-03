@@ -34,16 +34,17 @@ export type TechnicianDispatchRecord = {
 };
 
 export type TechnicianDispatchSuccess = {
-  ok: true;
   success: true;
   persisted: true;
   metadataPersisted: boolean;
   dispatch: TechnicianDispatchRecord;
   dispatchId: string;
   scheduleId: string | null;
+  technicianId: string;
   deliveryMode: "automatic" | "manual";
-  messageStatus: "pending_manual_send" | "automatic_send_failed";
-  messageText?: string;
+  messageStatus: "pending_manual_send" | "automatic_send_failed" | "message_generation_failed";
+  messageText: string;
+  messageError?: { code: string; diagnosticCode: string };
   accessUrl?: string;
   messageCopiedByServer: false;
   requestId: string;
@@ -51,12 +52,14 @@ export type TechnicianDispatchSuccess = {
 };
 
 export type TechnicianDispatchFailure = {
-  ok: false;
+  success: false;
   code: string;
-  status: number;
+  httpStatus: number;
   phase: string;
   persisted: boolean;
   requestId: string;
+  message: string;
+  details: { diagnosticCode?: string; clientRequestId?: string };
   diagnosticCode?: string;
   dispatchId?: string;
   scheduleId?: string | null;
@@ -99,9 +102,21 @@ function failure(
   status: number,
   code: string,
   phase: string,
-  extra: Partial<Omit<TechnicianDispatchFailure, "ok" | "status" | "code" | "phase" | "requestId">> = {},
+  extra: Partial<Omit<TechnicianDispatchFailure, "success" | "httpStatus" | "code" | "phase" | "requestId" | "message" | "details">> & { message?: string; details?: TechnicianDispatchFailure["details"] } = {},
 ): TechnicianDispatchFailure {
-  return { ok: false, status, code, phase, requestId: context.requestId, persisted: false, ...extra };
+  const { message, details, ...rest } = extra;
+  const diagnosticCode = rest.diagnosticCode;
+  return {
+    success: false,
+    httpStatus: status,
+    code,
+    phase,
+    requestId: context.requestId,
+    persisted: false,
+    message: message ?? code,
+    details: details ?? { diagnosticCode, clientRequestId: context.clientRequestId },
+    ...rest,
+  };
 }
 
 function rowFromRpc(data: unknown): DispatchRpcRow | null {
@@ -126,7 +141,7 @@ async function createMessage(
   ticket: TicketReference,
   technician: TechnicianReference,
   input: TechnicianDispatchInput,
-): Promise<{ ok: true; accessUrl: string; messageText: string } | { ok: false; code: string; diagnosticCode: string }> {
+): Promise<{ success: true; accessUrl: string; messageText: string } | { success: false; code: string; diagnosticCode: string }> {
   const { data: accessData, error: accessError } = await context.supabase.rpc("create_service_order_partner_access", {
     target_service_order_id: dispatch.service_order_id,
     target_supplier_id: null,
@@ -143,7 +158,7 @@ async function createMessage(
       message: accessError?.message ?? "empty access result",
       serviceOrderId: dispatch.service_order_id,
     });
-    return { ok: false, code: "PARTNER_ACCESS_DATABASE_ERROR", diagnosticCode: accessError?.code ?? "EMPTY_RESULT" };
+    return { success: false, code: "PARTNER_ACCESS_DATABASE_ERROR", diagnosticCode: accessError?.code ?? "EMPTY_RESULT" };
   }
 
   const { data: location, error: locationError } = await context.supabase
@@ -161,11 +176,11 @@ async function createMessage(
       message: locationError.message,
       locationId: input.locationId,
     });
-    return { ok: false, code: "DISPATCH_DATABASE_ERROR", diagnosticCode: locationError.code ?? "LOCATION_LOOKUP_FAILED" };
+    return { success: false, code: "DISPATCH_DATABASE_ERROR", diagnosticCode: locationError.code ?? "LOCATION_LOOKUP_FAILED" };
   }
 
   const phone = whatsappRecipient(input.partnerWhatsapp ?? technician.phone ?? "");
-  if (!phone) return { ok: false, code: "DISPATCH_PHONE_REQUIRED", diagnosticCode: "NO_VALID_WHATSAPP_RECIPIENT" };
+  if (!phone) return { success: false, code: "DISPATCH_PHONE_REQUIRED", diagnosticCode: "NO_VALID_WHATSAPP_RECIPIENT" };
   const accessUrl = `${context.origin}/field-service/partner/access#token=${encodeURIComponent(access.access_token)}&code=${encodeURIComponent(access.access_code)}`;
   const address = location
     ? `${location.name} · ${[location.street, location.street_number, location.complement, location.district, location.postal_code, location.city, location.state_code].filter(Boolean).join(", ")}`
@@ -182,11 +197,12 @@ async function createMessage(
     description: ticket.title,
     accessUrl,
   });
-  return { ok: true, accessUrl, messageText };
+  return { success: true, accessUrl, messageText };
 }
 
 function mapRpcError(context: TechnicianDispatchContext, error: { code?: string | null; message?: string | null } | null, phase: string): TechnicianDispatchFailure {
   const message = error?.message ?? "";
+  if (error?.code === "42501") return failure(context, 403, "DISPATCH_RLS_DENIED", phase, { persisted: false, diagnosticCode: error.code });
   if (message.includes("FIELD_DISPATCH_INVALID_DELIVERY_MODE")) return failure(context, 422, "DISPATCH_INVALID_DELIVERY_MODE", phase, { persisted: false });
   if (message.includes("FIELD_DISPATCH_INVALID_WINDOW")) return failure(context, 422, "DISPATCH_INVALID_WINDOW", phase, { persisted: false });
   if (message.includes("FIELD_DISPATCH_NOT_AUTHORIZED")) return failure(context, 403, "DISPATCH_NOT_AUTHORIZED", phase, { persisted: false });
@@ -208,11 +224,12 @@ export async function createTechnicianDispatch(
 
   const { data: ticket, error: ticketError } = await context.supabase
     .from("tickets")
-    .select("organization_id,ticket_number,title,requester_contact_phone")
+     .select("organization_id,ticket_number,title,requester_contact_name,requester_contact_phone")
     .eq("id", input.ticketId)
     .maybeSingle();
   if (ticketError || !ticket) {
     console.error("[field-service/dispatch-v2] ticket lookup failed", { requestId: context.requestId, code: ticketError?.code, message: ticketError?.message ?? "ticket not found", ticketId: input.ticketId });
+    if (ticketError?.code === "42501") return failure(context, 403, "DISPATCH_RLS_DENIED", "ticket_validation", { persisted: false, diagnosticCode: ticketError.code });
     return failure(context, 409, "DISPATCH_STATE_CONFLICT", "ticket_validation", { persisted: false, diagnosticCode: ticketError?.code ?? "TICKET_NOT_FOUND" });
   }
   const ticketReference = ticket as TicketReference;
@@ -224,6 +241,7 @@ export async function createTechnicianDispatch(
     .eq("organization_id", ticketReference.organization_id)
     .maybeSingle();
   if (technicianError || !technician || !technician.active || ["OFFLINE", "UNAVAILABLE", "VACATION"].includes(technician.status)) {
+    if (technicianError?.code === "42501") return failure(context, 403, "DISPATCH_RLS_DENIED", "technician_validation", { persisted: false, diagnosticCode: technicianError.code });
     return failure(context, 422, "DISPATCH_REFERENCE_INVALID", "technician_validation", { persisted: false, diagnosticCode: technicianError?.code ?? "TECHNICIAN_NOT_ELIGIBLE" });
   }
   const technicianReference = technician as TechnicianReference;
@@ -235,6 +253,7 @@ export async function createTechnicianDispatch(
     .eq("operational_technician_id", input.technicianId)
     .maybeSingle();
   if (mappingError && !isLegacySchemaError(mappingError)) {
+    if (mappingError.code === "42501") return failure(context, 403, "DISPATCH_RLS_DENIED", "technician_mapping", { persisted: false, diagnosticCode: mappingError.code });
     return failure(context, 503, "DISPATCH_MAPPING_UNAVAILABLE", "technician_mapping", { persisted: false, diagnosticCode: mappingError.code ?? "MAPPING_LOOKUP_FAILED" });
   }
   if (mapping && !mapping.active) return failure(context, 422, "DISPATCH_REFERENCE_INVALID", "technician_mapping", { persisted: false, diagnosticCode: "TECHNICIAN_MAPPING_INACTIVE" });
@@ -270,33 +289,9 @@ export async function createTechnicianDispatch(
   const alreadyPersisted = row.already_persisted === true;
   const metadataPersisted = true;
 
-  const message = await createMessage(context, dispatch, ticketReference, technicianReference, input);
-  if (!message.ok) {
-    if (input.deliveryMode === "automatic") {
-      return {
-        ok: true,
-        success: true,
-        persisted: true,
-        metadataPersisted,
-        dispatch,
-        dispatchId: dispatch.service_order_id,
-        scheduleId: dispatch.route_stop_id,
-        deliveryMode: input.deliveryMode,
-        messageStatus: "automatic_send_failed",
-        messageCopiedByServer: false,
-        requestId: context.requestId,
-        alreadyPersisted,
-      };
-    }
-    return failure(context, message.code === "DISPATCH_PHONE_REQUIRED" ? 422 : 503, message.code, "message_generation", {
-      persisted: true,
-      dispatchId: dispatch.service_order_id,
-      scheduleId: dispatch.route_stop_id,
-      metadataPersisted,
-      diagnosticCode: message.diagnosticCode,
-    });
-  }
-
+  // Persistence is the authoritative operation. Message/access generation is
+  // deliberately performed after the transaction and can never turn a saved
+  // dispatch into a false database failure.
   if (input.deliveryMode === "manual") {
     const { error: auditError } = await context.supabase.from("audit_logs").insert({
       organization_id: ticketReference.organization_id,
@@ -315,14 +310,34 @@ export async function createTechnicianDispatch(
     if (auditError) console.error("[field-service/dispatch-v2] manual audit failed", { requestId: context.requestId, code: auditError.code, message: auditError.message });
   }
 
+  const message = await createMessage(context, dispatch, ticketReference, technicianReference, input);
+  if (!message.success) {
+    return {
+      success: true,
+      persisted: true,
+      metadataPersisted,
+      dispatch,
+      dispatchId: dispatch.service_order_id,
+      scheduleId: dispatch.route_stop_id,
+      technicianId: input.technicianId,
+      deliveryMode: input.deliveryMode,
+      messageStatus: "message_generation_failed",
+      messageText: "",
+      messageError: { code: message.code, diagnosticCode: message.diagnosticCode },
+      messageCopiedByServer: false,
+      requestId: context.requestId,
+      alreadyPersisted,
+    };
+  }
+
   return {
-    ok: true,
     success: true,
     persisted: true,
     metadataPersisted,
     dispatch,
     dispatchId: dispatch.service_order_id,
     scheduleId: dispatch.route_stop_id,
+    technicianId: input.technicianId,
     deliveryMode: input.deliveryMode,
     messageStatus: input.deliveryMode === "manual" ? "pending_manual_send" : "automatic_send_failed",
     accessUrl: message.accessUrl,
