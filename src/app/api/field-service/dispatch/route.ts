@@ -14,6 +14,9 @@ const schema = z.object({
   localContactPhone: z.string().trim().max(40).optional(),
   partnerWhatsapp: z.string().trim().max(40).nullable().optional(),
   partnerOrderNumber: z.string().max(120).nullable().optional(),
+  // Correlation supplied by the client for diagnostics. The server-generated
+  // requestId remains authoritative and is returned in every response.
+  requestId: z.string().uuid().optional(),
   // Cached clients used `whatsapp`; normalize it at the boundary.
   deliveryMode: z.preprocess((value) => value === "whatsapp" ? "automatic" : value, z.enum(["automatic", "manual"])).default("automatic"),
   idempotencyKey: z.string().trim().min(16).max(120).optional(),
@@ -50,6 +53,7 @@ export async function POST(request: Request) {
       origin: new URL(request.url).origin,
       actorId: auth.user.id,
       requestId,
+      clientRequestId: parsed.data.requestId,
     });
     if (!outcome.ok) {
       const { status, ...payload } = outcome;

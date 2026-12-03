@@ -104,4 +104,13 @@ describe("despacho transacional de Field", () => {
     expect(domain).toContain("target_partner_whatsapp");
     expect(domain).toContain("create_technician_dispatch");
   });
+
+  it("mantém despacho interno quando a sobrecarga parceira ainda não foi instalada", () => {
+    const migration = readFileSync("supabase/migrations/20261203130000_technician_dispatch_rpc_compat.sql", "utf8");
+    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    expect(migration).toContain("to_regprocedure('public.dispatch_ticket_to_field(uuid,uuid,uuid,timestamptz,timestamptz,text,text,text,text)')");
+    expect(migration).toContain("target_partner_whatsapp is not null or target_partner_order_number is not null");
+    expect(migration).toContain("dispatch_ticket_to_field($1,$2,$3,$4,$5,$6,$7)");
+    expect(api).toContain("requestId: z.string().uuid().optional()");
+  });
 });

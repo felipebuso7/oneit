@@ -134,6 +134,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       return;
     }
     const recipient = whatsappRecipient(selectedTechnician.is_partner ? normalizedPartnerWhatsapp : (selectedTechnician.phone || selectedTechnician.mobile || ""));
+    const clientRequestId = crypto.randomUUID();
     setSubmitting(true);
     setDispatchPhase("saving");
     setMessage("");
@@ -156,6 +157,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           partnerOrderNumber: selectedTechnician.is_partner ? partnerOrderNumber : null,
           deliveryMode: mode,
           idempotencyKey,
+          requestId: clientRequestId,
         }),
       });
       if (!response.ok) {

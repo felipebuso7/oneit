@@ -16,6 +16,7 @@ export type TechnicianDispatchInput = {
   partnerOrderNumber?: string | null;
   deliveryMode: "automatic" | "manual";
   idempotencyKey?: string;
+  requestId?: string;
 };
 
 export type TechnicianDispatchContext = {
@@ -23,6 +24,7 @@ export type TechnicianDispatchContext = {
   origin: string;
   actorId: string;
   requestId: string;
+  clientRequestId?: string;
 };
 
 export type TechnicianDispatchRecord = {
@@ -134,6 +136,7 @@ async function createMessage(
   if (accessError || !access?.access_token || !access?.access_code) {
     console.error("[field-service/dispatch-v2] access generation failed", {
       requestId: context.requestId,
+      clientRequestId: context.clientRequestId,
       code: accessError?.code,
       details: accessError?.details,
       hint: accessError?.hint,
@@ -151,6 +154,7 @@ async function createMessage(
   if (locationError) {
     console.error("[field-service/dispatch-v2] location lookup failed", {
       requestId: context.requestId,
+      clientRequestId: context.clientRequestId,
       code: locationError.code,
       details: locationError.details,
       hint: locationError.hint,
@@ -189,6 +193,7 @@ function mapRpcError(context: TechnicianDispatchContext, error: { code?: string 
   if (message.includes("FIELD_DISPATCH_INVALID_TICKET_STATE")) return failure(context, 409, "DISPATCH_STATE_CONFLICT", phase, { persisted: false });
   if (message.includes("FIELD_DISPATCH_INVALID_TECHNICIAN") || message.includes("FIELD_DISPATCH_INVALID_LOCATION")) return failure(context, 422, "DISPATCH_REFERENCE_INVALID", phase, { persisted: false });
   if (message.includes("FIELD_DISPATCH_PARTNER_WHATSAPP_REQUIRED")) return failure(context, 422, "PARTNER_WHATSAPP_REQUIRED", phase, { persisted: false });
+  if (message.includes("FIELD_DISPATCH_PARTNER_SCHEMA_UNAVAILABLE")) return failure(context, 503, "DISPATCH_SCHEMA_UNAVAILABLE", phase, { persisted: false, diagnosticCode: "PARTNER_DISPATCH_RPC_UNAVAILABLE" });
   if (message.includes("FIELD_DISPATCH_SCHEDULE_CONFLICT")) return failure(context, 409, "SCHEDULE_CONFLICT", phase, { persisted: false });
   if (message.includes("FIELD_DISPATCH_ORDER_ALREADY_EXISTS")) return failure(context, 409, "DISPATCH_STATE_CONFLICT", phase, { persisted: false, diagnosticCode: "ORDER_ALREADY_EXISTS" });
   if (message.includes("FIELD_DISPATCH_METADATA_NOT_PERSISTED")) return failure(context, 503, "DISPATCH_METADATA_UNAVAILABLE", phase, { persisted: true, diagnosticCode: error?.code ?? "NO_ROW_UPDATED" });
