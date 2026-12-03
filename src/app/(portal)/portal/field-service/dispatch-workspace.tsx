@@ -17,6 +17,7 @@ type LocationContact = { id: string; location_id: string; name: string; phone: s
 type Review = { id: string; organization_id: string; service_order_id: string; status: string };
 type Props = { tickets: Ticket[]; orders: Order[]; technicians: Technician[]; locations: Location[]; locationContacts: LocationContact[]; pendingReviews: Review[]; unlinkedTechnicians: number; unavailableTechnicians: number; initialTicketId?: string };
 type DispatchSummary = { ticket: Ticket; technician: Technician; location: Location | undefined; contact: LocationContact | undefined; date: string; shift: string; accessUrl: string | null; accessCode: string | null };
+type DispatchState = "idle" | "validating" | "persisting" | "persisted" | "preparing_message" | "copying" | "copied" | "opening_whatsapp" | "popup_blocked" | "failed";
 
 const dispatchable = new Set(["NEW", "TRIAGE", "AWAITING_SCHEDULING", "SCHEDULED", "ASSIGNED"]);
 const activeStatuses = new Set(["DISPATCHED", "TRAVELING", "CHECKED_IN", "IN_SERVICE"]);
@@ -63,6 +64,21 @@ function isWhatsAppConversationUrl(value: string) {
   }
 }
 
+function dispatchStateLabel(state: DispatchState) {
+  switch (state) {
+    case "validating": return "Validando dados…";
+    case "persisting": return "Salvando despacho e agendamento…";
+    case "persisted": return "Despacho salvo";
+    case "preparing_message": return "Gerando mensagem…";
+    case "copying": return "Copiando mensagem…";
+    case "copied": return "Mensagem copiada";
+    case "opening_whatsapp": return "Abrindo WhatsApp…";
+    case "popup_blocked": return "WhatsApp bloqueado — use o link abaixo";
+    case "failed": return "Falha — tente novamente";
+    default: return "";
+  }
+}
+
 export function DispatchWorkspace({ tickets, orders, technicians, locations, locationContacts, pendingReviews, unlinkedTechnicians, unavailableTechnicians, initialTicketId }: Props) {
   const router = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(initialTicketId ?? null);
@@ -78,7 +94,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
   const [manualMessage, setManualMessage] = useState<string | null>(null);
   const [manualMessageCopied, setManualMessageCopied] = useState(false);
-  const [dispatchPhase, setDispatchPhase] = useState<"idle" | "saving" | "generating" | "copying">("idle");
+  const [dispatchState, setDispatchState] = useState<DispatchState>("idle");
   const [dispatchDiagnostics, setDispatchDiagnostics] = useState<{ requestId?: string; phase?: string; code?: string; diagnosticCode?: string; dispatchId?: string; scheduleId?: string | null; persisted?: boolean; httpStatus?: number } | null>(null);
   const manualMessageRef = useRef<HTMLTextAreaElement>(null);
   const [lastDispatch, setLastDispatch] = useState<DispatchSummary | null>(null);
@@ -114,29 +130,36 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     setPartnerOrderNumber("");
     setMessage("");
     setWhatsappUrl(null);
+    setManualMessage(null);
+    setManualMessageCopied(false);
+    setDispatchState("idle");
+    setDispatchDiagnostics(null);
   }
 
   async function dispatch(mode: "automatic" | "manual") {
-    if (!selected) { setMessage("Selecione um chamado na fila antes de agendar."); return; }
-    if (!selectedTechnician || !technicianId) { setMessage("Selecione um técnico ativo para continuar."); return; }
-    if (!effectiveLocationId) { setMessage("O chamado não possui um polo/localidade válido. Corrija o local antes de agendar."); return; }
-    if (!scheduledDate) { setMessage("Informe a data agendada."); return; }
-    if (!shift || !shiftWindows[shift]) { setMessage("Informe o período do atendimento."); return; }
+    setDispatchState("validating");
+    if (!selected) { setDispatchState("failed"); setMessage("Selecione um chamado na fila antes de agendar."); return; }
+    if (!selectedTechnician || !technicianId) { setDispatchState("failed"); setMessage("Selecione um técnico ativo para continuar."); return; }
+    if (!effectiveLocationId) { setDispatchState("failed"); setMessage("O chamado não possui um polo/localidade válido. Corrija o local antes de agendar."); return; }
+    if (!scheduledDate) { setDispatchState("failed"); setMessage("Informe a data agendada."); return; }
+    if (!shift || !shiftWindows[shift]) { setDispatchState("failed"); setMessage("Informe o período do atendimento."); return; }
     const normalizedPartnerWhatsapp = partnerWhatsapp.replace(/[^\d+]/g, "");
     if (selectedTechnician.is_partner && !/^\+?[1-9]\d{7,14}$/.test(normalizedPartnerWhatsapp)) {
+      setDispatchState("failed");
       setMessage("Informe um WhatsApp válido para o técnico parceiro (DDD e número)."); return;
     }
     const shiftWindow = shiftWindows[shift];
     const plannedStartAt = new Date(`${scheduledDate}T${String(shiftWindow.start).padStart(2, "0")}:00`);
     const plannedEndAt = new Date(`${scheduledDate}T${String(shiftWindow.end).padStart(2, "0")}:00`);
     if (!Number.isFinite(plannedStartAt.getTime()) || !Number.isFinite(plannedEndAt.getTime()) || plannedEndAt <= plannedStartAt) {
+      setDispatchState("failed");
       setMessage("Informe uma janela válida. O término deve ser posterior ao início.");
       return;
     }
     const recipient = whatsappRecipient(selectedTechnician.is_partner ? normalizedPartnerWhatsapp : (selectedTechnician.phone || selectedTechnician.mobile || ""));
     const clientRequestId = crypto.randomUUID();
     setSubmitting(true);
-    setDispatchPhase("saving");
+    setDispatchState("persisting");
     setMessage("");
     setManualMessage(null);
     setManualMessageCopied(false);
@@ -162,25 +185,58 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       });
       if (!response.ok) {
         const result = await response.json().catch(() => ({})) as { code?: string; requestId?: string; phase?: string; diagnosticCode?: string; persisted?: boolean; dispatchId?: string; scheduleId?: string | null; messageText?: string };
-        setDispatchDiagnostics({ ...result, httpStatus: response.status });
+        setDispatchState("failed");
+        setDispatchDiagnostics({ ...result, requestId: result.requestId ?? clientRequestId, phase: result.phase ?? "response", diagnosticCode: result.diagnosticCode ?? (result.code ? undefined : "INVALID_ERROR_RESPONSE"), httpStatus: response.status });
         const diagnostic = [result.requestId ? `requestId ${result.requestId}` : null, result.phase ? `fase ${result.phase}` : null, result.diagnosticCode ? `db ${result.diagnosticCode}` : null].filter(Boolean).join(" · ");
         setMessage(`${dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}).`}${result.persisted ? " O despacho foi persistido; não repita sem atualizar a fila." : ""}${diagnostic ? ` [${diagnostic}]` : ""}`);
         if (result.messageText) setManualMessage(result.messageText);
         return;
       }
-      const result = await response.json() as { success?: boolean; persisted?: boolean; metadataPersisted?: boolean; requestId?: string; dispatch?: { service_order_id?: string; order_number?: string; route_stop_id?: string }; dispatchId?: string; scheduleId?: string | null; deliveryMode?: string; messageStatus?: string; accessUrl?: string; messageText?: string; phase?: string; diagnosticCode?: string };
-      setDispatchDiagnostics({ requestId: result.requestId, phase: result.phase ?? "response", code: result.success === true ? undefined : "INVALID_RESPONSE", diagnosticCode: result.diagnosticCode, dispatchId: result.dispatchId ?? result.dispatch?.service_order_id, scheduleId: result.scheduleId ?? result.dispatch?.route_stop_id, persisted: result.persisted, httpStatus: response.status });
-      if (result.success !== true || result.persisted !== true) {
+      const result = await response.json() as { success?: boolean; persisted?: boolean; metadataPersisted?: boolean; requestId?: string; dispatch?: { service_order_id?: string; order_number?: string; route_stop_id?: string }; dispatchId?: string; scheduleId?: string | null; deliveryMode?: string; messageStatus?: string; accessUrl?: string; messageText?: string; messageError?: { code?: string; diagnosticCode?: string }; phase?: string; diagnosticCode?: string };
+      setDispatchDiagnostics({ requestId: result.requestId, phase: result.phase ?? "response", code: result.success === true ? result.messageError?.code : "INVALID_RESPONSE", diagnosticCode: result.diagnosticCode ?? result.messageError?.diagnosticCode, dispatchId: result.dispatchId ?? result.dispatch?.service_order_id, scheduleId: result.scheduleId ?? result.dispatch?.route_stop_id, persisted: result.persisted, httpStatus: response.status });
+      const dispatchId = result.dispatchId ?? result.dispatch?.service_order_id;
+      const scheduleId = result.scheduleId ?? result.dispatch?.route_stop_id;
+      if (result.success !== true || result.persisted !== true || !dispatchId || !scheduleId) {
+        setDispatchState("failed");
         setMessage(`O servidor não confirmou a persistência do despacho.${result.requestId ? ` [requestId ${result.requestId}]` : ""}`);
         return;
       }
-      if (mode === "manual") setDispatchPhase("generating");
+      setDispatchState("persisted");
       const dispatchedTicket = selected;
       const dispatchedTechnician = selectedTechnician;
       const dispatchedLocation = locationsById.get(effectiveLocationId);
       const dispatchedContact = contactsByLocationId.get(effectiveLocationId);
       let accessUrl: string | null = result.accessUrl ?? null;
       let accessCode: string | null = null;
+
+      // Manual delivery depends only on the persisted response and the
+      // server-generated message. It must never depend on opening WhatsApp or
+      // on a second access request.
+      if (mode === "manual") {
+        setDispatchState("preparing_message");
+        const body = result.messageText?.trim();
+        if (!body) {
+          setDispatchState("failed");
+          setMessage(`Despacho salvo, mas a mensagem não foi gerada. Não repita o despacho.${result.requestId ? ` [requestId ${result.requestId}]` : ""}`);
+          return;
+        }
+        setManualMessage(body);
+        setDispatchState("copying");
+        try {
+          if (!navigator.clipboard?.writeText) throw new Error("CLIPBOARD_UNAVAILABLE");
+          await navigator.clipboard.writeText(body);
+          setManualMessageCopied(true);
+          setDispatchState("copied");
+          setMessage(`Despacho salvo. Mensagem copiada. Ela ainda não foi enviada pelo WhatsApp. [dispatchId ${dispatchId} · scheduleId ${scheduleId}]`);
+        } catch {
+          setDispatchState("failed");
+          window.setTimeout(() => manualMessageRef.current?.select(), 0);
+          setMessage(`Despacho salvo. Não foi possível copiar automaticamente; use o campo abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp. [dispatchId ${dispatchId} · scheduleId ${scheduleId}]`);
+        }
+        return;
+      }
+
+      setDispatchState("preparing_message");
       if (!accessUrl && result.dispatch?.service_order_id) {
         try {
           const accessResponse = await fetchWithTimeout("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: result.dispatch.service_order_id, validForMinutes: 480 }) }, 12000);
@@ -195,19 +251,17 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
         } catch { /* O despacho já foi persistido; a geração do acesso pode ser refeita pelo gestor. */ }
       }
       if (!accessUrl || !isShareableAccessLink(accessUrl)) {
+        setDispatchState("failed");
         setMessage("A visita foi registrada, mas o link público seguro não foi gerado. Não foi aberto um link autenticado por engano; gere um novo acesso antes de comunicar o técnico.");
-        if (mode === "manual" && result.messageText) {
-          setManualMessage(result.messageText);
-          window.setTimeout(() => manualMessageRef.current?.select(), 0);
-        }
-        router.refresh();
+        if (result.messageText) { setManualMessage(result.messageText); window.setTimeout(() => manualMessageRef.current?.select(), 0); }
         return;
       }
       if (recipient) {
         const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : null;
-        const body = result.messageText ?? buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
+        const body = result.messageText?.trim() || buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
         if (!isWhatsAppConversationUrl(url)) {
+          setDispatchState("failed");
           setMessage("O despacho foi salvo, mas a URL final do WhatsApp foi rejeitada por segurança. Use a mensagem manual exibida abaixo.");
           setManualMessage(body);
           setDispatchDiagnostics((current) => current ? { ...current, phase: "whatsapp_url_validation", diagnosticCode: "INVALID_WHATSAPP_URL" } : current);
@@ -215,50 +269,43 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           return;
         }
         setWhatsappUrl(url);
-        // A navigation in the current tab cannot be blocked as a popup and
-        // avoids leaving a reserved about:blank tab when the API calls finish.
-        if (mode === "manual") {
+        setDispatchState("opening_whatsapp");
+        const opened = window.open(url, "_blank", "noopener,noreferrer");
+        if (!opened) {
+          setDispatchState("popup_blocked");
           setManualMessage(body);
-          setDispatchPhase("copying");
-          try {
-            if (!navigator.clipboard?.writeText) throw new Error("CLIPBOARD_UNAVAILABLE");
-            await navigator.clipboard.writeText(body);
-            setManualMessageCopied(true);
-            setMessage(`Despacho salvo${result.metadataPersisted === false ? " (metadados de entrega legados não disponíveis)" : ""}. Mensagem copiada. Ela ainda não foi enviada pelo WhatsApp.`);
-          } catch {
-            window.setTimeout(() => manualMessageRef.current?.select(), 0);
-            setMessage(`Despacho salvo${result.metadataPersisted === false ? " (metadados de entrega legados não disponíveis)" : ""}. Não foi possível copiar automaticamente; use o campo abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp.`);
-          }
+          window.setTimeout(() => manualMessageRef.current?.select(), 0);
+          setMessage(`Despacho salvo. O navegador bloqueou a nova aba; use “Abrir o WhatsApp manualmente” ou copie a mensagem. [dispatchId ${dispatchId} · scheduleId ${scheduleId}]`);
         } else {
-          // Open only the validated final URL after persistence. Never reserve
-          // an empty tab before the API response, which caused about:blank.
-          const opened = window.open(url, "_blank", "noopener,noreferrer");
-          if (!opened) setMessage(`Despacho salvo. O navegador bloqueou a nova aba; use “Abrir o WhatsApp manualmente”.${result.requestId ? ` [requestId ${result.requestId}]` : ""}`);
+          setMessage(`Despacho salvo. WhatsApp aberto para ${dispatchedTechnician.full_name}; o envio ainda depende da confirmação do operador. [dispatchId ${dispatchId} · scheduleId ${scheduleId}]`);
         }
         return;
       } else {
+        setDispatchState("failed");
+        setManualMessage(result.messageText ?? null);
         setMessage("Visita agendada, mas o técnico não possui telefone válido cadastrado para WhatsApp.");
       }
       setLastDispatch({ ticket: dispatchedTicket, technician: dispatchedTechnician, location: dispatchedLocation, contact: dispatchedContact, date: scheduledDate, shift, accessUrl, accessCode });
-      setMessage(`Visita agendada para ${dispatchedTechnician.full_name}. WhatsApp preparado com o link público seguro da OS.`);
-      setSelectedId(null);
-      router.refresh();
     } catch (error) {
+      setDispatchState("failed");
       setMessage(error instanceof DOMException && error.name === "AbortError" ? "A operação demorou além do limite. Verifique a fila antes de tentar novamente; nenhum novo despacho foi confirmado nesta tentativa." : "Não foi possível concluir o despacho agora. A operação não foi confirmada; verifique a conexão e tente novamente.");
-      setDispatchDiagnostics((current) => current ?? { phase: "client_exception", diagnosticCode: error instanceof Error ? error.name : "UNKNOWN_CLIENT_ERROR", persisted: false });
+      setDispatchDiagnostics((current) => current ?? { requestId: clientRequestId, phase: "client_exception", diagnosticCode: error instanceof Error ? error.name : "UNKNOWN_CLIENT_ERROR", persisted: false });
     } finally {
       setSubmitting(false);
-      setDispatchPhase("idle");
     }
   }
 
   async function copyManualMessage() {
     if (!manualMessage) return;
+    setDispatchState("copying");
     try {
+      if (!navigator.clipboard?.writeText) throw new Error("CLIPBOARD_UNAVAILABLE");
       await navigator.clipboard.writeText(manualMessage);
       setManualMessageCopied(true);
+      setDispatchState("copied");
       setMessage("Despacho salvo. Mensagem copiada novamente. Ela ainda não foi enviada pelo WhatsApp.");
     } catch {
+      setDispatchState("failed");
       window.setTimeout(() => manualMessageRef.current?.select(), 0);
       setMessage("Despacho salvo. Selecione o texto abaixo e copie manualmente. A mensagem ainda não foi enviada pelo WhatsApp.");
     }
@@ -343,10 +390,10 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           {selectedTechnician ? <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><strong className="text-slate-800">Agenda conhecida de {selectedTechnician.full_name}</strong>{nextOrders.length ? <ul className="mt-2 space-y-1">{nextOrders.slice(0, 5).map((order) => <li key={order.id}>{new Date(order.scheduled_at!).toLocaleString("pt-BR")} · {order.order_number}</li>)}</ul> : <p className="mt-1">Nenhuma OS ativa agendada nesta lista.</p>}<p className="mt-2">A disponibilidade final e o conflito de horário são verificados no despacho.</p><p className="mt-3 font-medium text-slate-700">WhatsApp do técnico: {selectedTechnician.mobile || selectedTechnician.phone || "não cadastrado"}</p></div> : null}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1"><label className="block text-sm font-medium">Data agendada<input required type="date" value={scheduledDate} onChange={(event) => setScheduledDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label><label className="block text-sm font-medium">Horário<select required value={shift} onChange={(event) => setShift(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2"><option value="">Selecione o período</option>{Object.entries(shiftWindows).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label></div>
           <p className="text-xs text-slate-500">A agenda registra a janela do período escolhido e valida conflitos automaticamente.</p>
-          <button type="submit" disabled={submitting} className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 hover:shadow-md disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">{submitting ? "Agendando…" : "Agendar visita e encaminhar por WhatsApp"}</button>
-          <button type="button" disabled={submitting} onClick={() => void dispatch("manual")} className="w-full rounded-xl border border-sky-800 bg-white px-4 py-3 text-sm font-bold text-sky-900 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-60">{dispatchPhase === "saving" ? "Salvando despacho e agendamento…" : dispatchPhase === "generating" ? "Gerando mensagem…" : dispatchPhase === "copying" ? "Copiando mensagem…" : "Vincular manualmente e copiar mensagem"}</button>
+          <button type="submit" disabled={submitting} className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-orange-600 hover:shadow-md disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">{submitting ? (dispatchStateLabel(dispatchState) || "Salvando despacho…") : "Agendar visita e encaminhar por WhatsApp"}</button>
+          <button type="button" disabled={submitting} onClick={() => void dispatch("manual")} className="w-full rounded-xl border border-sky-800 bg-white px-4 py-3 text-sm font-bold text-sky-900 hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-60">{submitting ? (dispatchStateLabel(dispatchState) || "Salvando despacho…") : dispatchState === "copied" ? "Mensagem copiada" : "Vincular manualmente e copiar mensagem"}</button>
           <p className="text-xs text-slate-600">Salva o técnico e o agendamento e copia uma mensagem pronta para envio manual pelo WhatsApp.</p>
-          {manualMessage ? <div className="rounded-lg border border-sky-200 bg-sky-50 p-3" role="status" aria-live="polite"><p className="text-sm font-semibold text-sky-950">Despacho salvo com sucesso</p><p className="text-xs text-sky-900">Técnico: {selectedTechnician?.full_name ?? "-"} · Data: {scheduledDate || "-"} · Horário: {shiftWindows[shift]?.label ?? (shift || "-")}</p><p className="text-xs text-sky-900">{manualMessageCopied ? "Mensagem pronta para envio manual e copiada." : "Mensagem pronta para envio manual."} Ela ainda não foi enviada ao técnico pelo WhatsApp.</p><textarea ref={manualMessageRef} readOnly value={manualMessage} rows={8} className="mt-2 w-full rounded border border-sky-200 bg-white p-2 text-xs text-slate-800" aria-label="Mensagem pronta para envio manual"/><button type="button" onClick={() => void copyManualMessage()} className="mt-2 rounded border border-sky-800 px-3 py-2 text-xs font-semibold text-sky-900 hover:bg-white">Copiar mensagem novamente</button></div> : null}
+          {manualMessage ? <div className="rounded-lg border border-sky-200 bg-sky-50 p-3" role="status" aria-live="polite"><p className="text-sm font-semibold text-sky-950">Despacho salvo com sucesso</p><p className="text-xs text-sky-900">Técnico: {selectedTechnician?.full_name ?? "-"} · Data: {scheduledDate || "-"} · Horário: {shiftWindows[shift]?.label ?? (shift || "-")}</p><p className="text-xs text-sky-900">Estado: {dispatchStateLabel(dispatchState) || "Mensagem pronta para envio manual"}. {manualMessageCopied ? "Mensagem copiada." : "A mensagem está disponível para cópia manual."} Ela ainda não foi enviada ao técnico pelo WhatsApp.</p><textarea ref={manualMessageRef} readOnly value={manualMessage} rows={8} className="mt-2 w-full rounded border border-sky-200 bg-white p-2 text-xs text-slate-800" aria-label="Mensagem pronta para envio manual"/><button type="button" onClick={() => void copyManualMessage()} className="mt-2 rounded border border-sky-800 px-3 py-2 text-xs font-semibold text-sky-900 hover:bg-white">Copiar mensagem novamente</button></div> : null}
         </form>}
       </aside>
     </div>

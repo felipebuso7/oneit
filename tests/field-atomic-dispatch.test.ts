@@ -62,6 +62,13 @@ describe("despacho transacional de Field", () => {
     expect(component).not.toContain('window.open("https://wa.me/", "_blank")');
     expect(component).toContain("isWhatsAppConversationUrl");
     expect(component).toContain("dispatchDiagnostics");
+    expect(component).toContain('"validating"');
+    expect(component).toContain('"persisting"');
+    expect(component).toContain('"preparing_message"');
+    expect(component).toContain('"popup_blocked"');
+    expect(component).toContain('!dispatchId || !scheduleId');
+    expect(component).toContain("CLIPBOARD_UNAVAILABLE");
+    expect(component).toContain("INVALID_ERROR_RESPONSE");
   });
 
   it("recupera timeout após commit e não repete o despacho", () => {
