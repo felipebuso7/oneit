@@ -121,6 +121,7 @@ describe("despacho transacional de Field", () => {
     expect(api).toContain("if (!outcome.success)");
     expect(api).toContain("message:");
     expect(api).toContain("details:");
+    expect(api).toContain("parsed.error.issues");
     expect(domain).not.toContain("if (!message.ok)");
     expect(domain).not.toContain("ok: true");
     expect(domain).not.toContain("ok: false");

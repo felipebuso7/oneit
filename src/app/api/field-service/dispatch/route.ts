@@ -49,8 +49,16 @@ export async function POST(request: Request) {
       return reply(400, { code: "INVALID_JSON", phase: "request_validation", persisted: false }, requestId);
     }
     const parsed = schema.safeParse(input);
-    if (!parsed.success || new Date(parsed.data.plannedEndAt) <= new Date(parsed.data.plannedStartAt)) {
-      return reply(400, { code: "INVALID_DISPATCH", phase: "input_validation", persisted: false }, requestId);
+    if (!parsed.success) {
+      return reply(400, {
+        code: "INVALID_DISPATCH",
+        phase: "input_validation",
+        persisted: false,
+        details: { issues: parsed.error.issues.map((issue) => ({ path: issue.path, code: issue.code, message: issue.message })) },
+      }, requestId);
+    }
+    if (new Date(parsed.data.plannedEndAt) <= new Date(parsed.data.plannedStartAt)) {
+      return reply(400, { code: "INVALID_DISPATCH_WINDOW", phase: "input_validation", persisted: false, details: { field: "plannedEndAt", reason: "must_be_after_plannedStartAt" } }, requestId);
     }
 
     const supabase = await createClient();
