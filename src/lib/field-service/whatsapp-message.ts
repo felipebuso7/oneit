@@ -14,6 +14,9 @@ export type WhatsAppMessageInput = {
 };
 
 export function buildWhatsAppMessage(input: WhatsAppMessageInput): string {
+  const requesterLines = input.requesterName || input.requesterPhone
+    ? ["", "SOLICITANTE", ...(input.requesterName ? [`Nome: ${input.requesterName}`] : []), ...(input.requesterPhone ? [`Contato: ${input.requesterPhone}`] : [])]
+    : [];
   return [
     "ONEIT · ATENDIMENTO DE CAMPO",
     "",
@@ -23,8 +26,8 @@ export function buildWhatsAppMessage(input: WhatsAppMessageInput): string {
     ...(input.partnerOrderNumber ? [`OS do técnico parceiro: ${input.partnerOrderNumber}`] : []),
     ...(input.customer ? [`Cliente: ${input.customer}`] : []),
     ...(input.unit ? [`Unidade: ${input.unit}`] : []),
-    ...(input.requesterName || input.requesterPhone ? ["", "SOLICITANTE", `Nome: ${input.requesterName || "Não informado"}`, `Contato: ${input.requesterPhone || "Não informado"}`] : []),
-    `Endereço: ${input.address || "Não informado"}`,
+    ...requesterLines,
+    ...(input.address ? [`Endereço: ${input.address}`] : []),
     `Agendamento: ${new Date(input.scheduledAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`,
     "",
     `Serviço: ${input.description}`,

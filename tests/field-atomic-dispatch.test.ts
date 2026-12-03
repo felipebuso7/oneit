@@ -17,13 +17,15 @@ describe("despacho transacional de Field", () => {
 
   it("expõe conflitos e referências inválidas como respostas operacionais", () => {
     const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
-    expect(api).toContain("SCHEDULE_CONFLICT");
-    expect(api).toContain("DISPATCH_REFERENCE_INVALID");
-    expect(api).toContain("DISPATCH_STATE_CONFLICT");
+    const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
+    expect(api).toContain("createTechnicianDispatch");
+    expect(domain).toContain("SCHEDULE_CONFLICT");
+    expect(domain).toContain("DISPATCH_REFERENCE_INVALID");
+    expect(domain).toContain("DISPATCH_STATE_CONFLICT");
     expect(api).toContain("hasSameOrigin");
     expect(api).toContain('z.enum(["automatic", "manual"])');
-    expect(api).toContain("dispatch_request_id");
-    expect(api).toContain("pending_manual_send");
+    expect(domain).toContain("dispatch_request_id");
+    expect(domain).toContain("pending_manual_send");
   });
 
   it("mantém o estado de entrega manual aditivo e auditável", () => {
@@ -32,6 +34,19 @@ describe("despacho transacional de Field", () => {
     expect(migration).toContain("dispatch_message_status");
     expect(migration).toContain("service_orders_dispatch_request_unique");
     expect(migration).toContain("pending_manual_send");
+  });
+
+  it("usa um comando central transacional para os modos automático e manual", () => {
+    const migration = readFileSync("supabase/migrations/20261203100000_create_technician_dispatch_v2.sql", "utf8");
+    const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
+    expect(migration).toContain("create_technician_dispatch");
+    expect(migration).toContain("target_delivery_mode");
+    expect(migration).toContain("target_dispatch_request_id");
+    expect(migration).toContain("FIELD_DISPATCH_ORDER_ALREADY_EXISTS");
+    expect(migration).toContain("dispatch_message_status");
+    expect(domain).toContain('supabase.rpc("create_technician_dispatch"');
+    expect(domain).toContain("success: true");
+    expect(domain).toContain("messageCopiedByServer: false");
   });
 
   it("mantém o fallback manual sem navegação automática e com estados de loading", () => {
@@ -50,17 +65,18 @@ describe("despacho transacional de Field", () => {
   });
 
   it("recupera timeout após commit e não repete o despacho", () => {
-    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
-    expect(api).toContain("ORDER_ALREADY_EXISTS");
-    expect(api).toContain("ORDER_ALREADY_ASSIGNED_DIFFERENTLY");
-    expect(api).toContain("sameAssignment");
+    const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
+    const migration = readFileSync("supabase/migrations/20261203100000_create_technician_dispatch_v2.sql", "utf8");
+    expect(domain).toContain("alreadyPersisted");
+    expect(migration).toContain("target_dispatch_request_id");
+    expect(migration).toContain("FIELD_DISPATCH_ORDER_ALREADY_EXISTS");
   });
 
   it("mantém compatibilidade explícita com schema legado sem esconder erro de autorização", () => {
-    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
-    expect(api).toContain("isLegacySchemaError");
-    expect(api).toContain("metadataPersisted");
-    expect(api).toContain("DISPATCH_METADATA_UNAVAILABLE");
+    const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
+    expect(domain).toContain("isLegacySchemaError");
+    expect(domain).toContain("DISPATCH_SCHEMA_UNAVAILABLE");
+    expect(domain).toContain("metadataPersisted");
   });
 
   it("usa o mesmo contrato de modo automático aceito pela API", () => {
@@ -74,17 +90,18 @@ describe("despacho transacional de Field", () => {
 
   it("expõe confirmação de persistência e normaliza cliente legado", () => {
     const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
     expect(api).toContain('value === "whatsapp" ? "automatic" : value');
-    expect(api).toContain('success: true');
-    expect(api).toContain('persisted: true');
-    expect(api).toContain('phase: "message_generation"');
+    expect(api).toContain("Response.json(outcome");
+    expect(domain).toContain('persisted: true');
+    expect(domain).toContain('"message_generation"');
     expect(api).toContain('DISPATCH_INTERNAL_ERROR');
   });
 
   it("não acopla despacho interno à RPC opcional de parceiro", () => {
-    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
-    expect(api).toContain("const isPartnerTechnician = technicianMapping?.technician_type === \"partner\";");
-    expect(api).toContain("Internal technicians use the stable seven-argument operational RPC");
-    expect(api).toContain("isLegacySchemaError(technicianMappingError)");
+    const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
+    expect(domain).toContain("const isPartner = mapping?.technician_type === \"partner\";");
+    expect(domain).toContain("target_partner_whatsapp");
+    expect(domain).toContain("create_technician_dispatch");
   });
 });

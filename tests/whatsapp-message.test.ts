@@ -18,4 +18,11 @@ describe("mensagem centralizada de WhatsApp", () => {
     expect(url).toContain("https://wa.me/5511999999999?text=");
     expect(url).toContain(encodeURIComponent("Olá técnico\nOS: 1"));
   });
+
+  it("omite campos ausentes em vez de enviar placeholders", () => {
+    const message = buildWhatsAppMessage({ ...input, address: undefined, requesterName: undefined, requesterPhone: undefined });
+    expect(message).not.toContain("Não informado");
+    expect(message).not.toContain("undefined");
+    expect(message).toContain("Agendamento:");
+  });
 });
