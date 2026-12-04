@@ -1,27 +1,42 @@
-# Backlog priorizado
+# Backlog de transformação
 
-## P1
+## P0 — antes de homologar
 
-1. Autorizar inspeção do domínio oficial e capturar screenshots por grupo de rota.
-2. Testar `/portal/service-orders`, `/portal/scheduling`, `/portal/field-service` e `/portal/field` em desktop e mobile.
-3. Consolidar sidebars sem alterar permissões ou URLs.
-4. Migrar tabelas e filtros operacionais para componentes OneIT.
-5. Validar estados carregando, vazio, erro e sucesso com dados controlados.
+1. Capturar screenshots autenticados antes/depois das dez rotas prioritárias.
+2. Validar desktop, tablet e mobile nos estados carregando, vazio, erro e sucesso.
+3. Resolver o bloqueio `EPERM` do build local ou executar build no pipeline de homologação.
+4. Registrar regressão funcional de despacho, validação, RTO, BM e portal técnico.
 
-## P2
+## P1 — núcleo operacional
 
-6. Padronizar formulários e mensagens de validação.
-7. Padronizar status, ícones e copy em SGSTI e configurações.
-8. Adicionar regressão visual automatizada para rotas representativas.
+5. Consolidar sidebars sem alterar permissões ou URLs.
+6. Migrar tabelas e filtros para `OneitDataTable`/`OneitFilterBar`.
+7. Padronizar formulários, mensagens e estados por perfil.
+8. Homologar jornada Field Service em toque e conexão instável.
+
+## P2 — acabamento
+
+9. Remover `hover:scale` da galeria legada.
+10. Normalizar uppercase/tracking e raios onde não forem semânticos.
+11. Adicionar regressão visual automatizada para rotas representativas.
 
 ## Critérios de aceite
 
-- Contraste e foco visível conforme WCAG 2.2 AA aplicável.
-- Espaçamento em escala de 4 px e tokens sem valores arbitrários novos.
-- Sem gradientes cromáticos, glows, emojis decorativos ou animação contínua sem propósito.
-- APIs, RLS, persistência, regras financeiras e URLs preservadas.
-- Evidência renderizada antes/depois, testes executados e limitações registradas.
+- Tokens sem valores arbitrários novos.
+- Contraste WCAG 2.2 AA aplicável e foco visível.
+- Alvos touch de pelo menos 44px.
+- Uma ação primária por contexto.
+- Sem gradientes cromáticos, glows, blobs, emojis ou animação contínua sem propósito.
+- Persistência, RLS, tenant, regras financeiras, PDFs e URLs preservados.
+- Screenshots antes/depois e testes registrados.
 
-## Bloqueio real
+## Publicação e rollback
 
-O navegador recusou observar `https://www.oneit.tec.br` por política de origem salva. Screenshots novos do ambiente publicado, teste autenticado e homologação visual global permanecem pendentes.
+Só promover após aprovação humana da versão candidata, build verde, regressão funcional e screenshots autenticados. Rollback deve apontar para referência Git estável anterior, sem reset destrutivo, sem migration reversa automática e sem apagar dados.
+
+## Bloqueios reais
+
+- Navegador integrado não alcançou `127.0.0.1:3017` (`ERR_CONNECTION_REFUSED`).
+- Não há sessão autenticada portal disponível para captura completa.
+- Build local tem falha EPERM no artefato `.next`.
+- Três testes de contrato despacho/RTO já falham fora do escopo visual.

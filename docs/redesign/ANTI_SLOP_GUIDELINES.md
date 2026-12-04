@@ -1,11 +1,12 @@
 # Diretrizes anti-slop
 
-- Não usar gradientes cromáticos, glows, blobs, sombras coloridas ou glassmorphism sem razão operacional.
-- Não transformar toda página em dashboard ou coleção de cards.
-- Não usar pills para cada status, contador ou ação.
-- Não usar labels em caixa alta com tracking decorativo.
-- Não usar emojis como ícones.
-- Não usar dados fictícios para fazer uma tela parecer preenchida.
-- Não criar estilos locais quando tokens e componentes existentes atendem ao caso.
-- Não declarar uma interface concluída sem inspeção renderizada e estados de erro/vazio/sucesso.
-- Aplicar as nove passagens Unslop na ordem: espaçamento, cor, ícones, copy, tipografia, layout, detalhes, visuais e movimento.
+- Não usar gradientes de matiz, glow, blob, sombra colorida ou fundo decorativo.
+- Não usar cards indiscriminadamente; escolher lista, tabela, painel ou detalhe conforme a tarefa.
+- Não transformar todas as páginas em dashboards.
+- Não usar uppercase com tracking como hierarquia principal.
+- Não usar emoji como ícone ou decoração.
+- Não usar `transition-all`, `animate-pulse` fora de estado transitório real ou `hover:scale` em cartões.
+- Não usar pills para campos, botões e cards; reservar raio completo para status e indicadores curtos.
+- Não espalhar uma cor de destaque por toda a tela; o acento marca ação, seleção ou um dado principal.
+- Não inventar métricas, nomes, fotos, claims ou placeholders que pareçam dados reais.
+- Não declarar homologação sem screenshot renderizado, teste de teclado, viewport estreito e validação funcional.

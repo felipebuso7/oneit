@@ -54,17 +54,32 @@
   --oneit-text-primary: #10202b;
   --oneit-text-secondary: #4e6472;
   --oneit-text-muted: #70818c;
-  --oneit-accent: #0e9f9a;
-  --oneit-accent-strong: #087873;
+  /* Institutional semantic accent. Keep surfaces neutral; blue carries action. */
+  --oneit-accent: #075985;
+  --oneit-accent-strong: #0b4b78;
   --oneit-border-subtle: rgb(16 32 43 / 0.10);
   --oneit-radius-control: 8px;
   --oneit-radius-card: 12px;
   --oneit-radius-panel: 16px;
   --oneit-shadow-panel: 0 1px 3px rgb(16 32 43 / 0.08);
-  --oneit-focus-ring-strong: 0 0 0 3px rgb(14 159 154 / 0.28);
+  --oneit-focus-ring-strong: 0 0 0 3px rgb(7 89 133 / 0.24);
   --oneit-duration-fast: 120ms;
   --oneit-duration-standard: 180ms;
   --oneit-ease-standard: cubic-bezier(.2, .8, .2, 1);
+  /* DS v3 canonical names. Legacy aliases remain below for compatibility while
+     modules migrate incrementally; no page should add a new local token. */
+  --ds-canvas: var(--oneit-bg);
+  --ds-surface: var(--oneit-surface);
+  --ds-raised: var(--oneit-surface-raised);
+  --ds-content-primary: var(--oneit-text-primary);
+  --ds-content-secondary: var(--oneit-text-secondary);
+  --ds-content-muted: var(--oneit-text-muted);
+  --ds-border-subtle: var(--oneit-border-subtle);
+  --ds-action: var(--oneit-accent);
+  --ds-action-strong: var(--oneit-accent-strong);
+  --ds-action-warm: var(--oneit-orange);
+  --ds-structure: var(--oneit-brand-950);
+  --ds-focus: var(--oneit-focus-ring-strong);
 }
 
 /* Guided workflow mobile: keep field actions comfortable and discoverable. */
@@ -236,11 +251,29 @@ body {
 }
 .oneit-button:active { transform: translateY(1px); }
 .oneit-button:disabled { cursor: not-allowed; opacity: .58; }
-.oneit-button--primary { background: var(--oneit-petrol-950); color: #fff; }
-.oneit-button--primary:hover { background: var(--oneit-petrol-900); }
-.oneit-button--secondary { border: 1px solid var(--oneit-border-subtle); background: var(--oneit-surface); color: var(--oneit-text-primary); }
-.oneit-button--secondary:hover { background: var(--oneit-surface-raised); }
+.oneit-button--primary { background: var(--ds-structure); color: #fff; }
+.oneit-button--primary:hover { background: var(--oneit-brand-700); }
+.oneit-button--secondary { border: 1px solid var(--oneit-line); background: var(--oneit-surface); color: var(--oneit-brand-950); }
+.oneit-button--secondary:hover { border-color: var(--oneit-brand-700); background: var(--oneit-brand-100); }
+.oneit-button--action { background: var(--oneit-orange); color: #fff; }
+.oneit-button--action:hover { background: var(--oneit-orange-dark); }
+.oneit-button--danger { background: var(--oneit-danger); color: #fff; }
+.oneit-button--danger:hover { background: #991b1b; }
+
+/* Shared OneIT surfaces. Pages should compose these instead of inventing local chrome. */
+.oneit-card { border: 1px solid var(--oneit-line); border-radius: var(--oneit-radius-card); background: var(--oneit-surface); box-shadow: var(--oneit-shadow-panel); }
+.oneit-section-title { color: var(--oneit-text-primary); font-size: 1rem; line-height: 1.35; font-weight: 600; }
+.oneit-page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--oneit-line); }
+.oneit-page-header__eyebrow { color: var(--oneit-brand-700); font-size: 12px; font-weight: 600; }
+.oneit-page-header__title { color: var(--oneit-text-primary); font-size: clamp(1.5rem, 2vw, 2rem); line-height: 1.2; font-weight: 500; letter-spacing: -0.02em; }
+.oneit-page-header__actions { align-self: center; }
+@media (max-width: 720px) { .oneit-page-header { align-items: stretch; flex-direction: column; gap: 12px; } .oneit-page-header__actions { align-self: stretch; } }
+.oneit-button--secondary { border: 1px solid var(--ds-border-subtle); background: var(--ds-surface); color: var(--ds-content-primary); }
+.oneit-button--secondary:hover { background: var(--ds-raised); }
 .oneit-button--danger { border: 1px solid color-mix(in srgb, var(--oneit-danger) 35%, transparent); background: var(--oneit-danger-surface); color: var(--oneit-danger); }
+.oneit-portal-shell { background: var(--ds-canvas); color: var(--ds-content-primary); }
+.oneit-portal-content { background: var(--ds-canvas); }
+[data-oneit-sidebar] { border-color: var(--ds-border-subtle); background: var(--ds-surface); color: var(--ds-content-primary); box-shadow: 0 1px 2px rgb(15 35 48 / 0.04); }
 .oneit-panel { border: 1px solid var(--oneit-border-subtle); border-radius: var(--oneit-radius-panel); background: var(--oneit-surface); box-shadow: var(--oneit-shadow-panel); }
 .oneit-meta { color: var(--oneit-text-muted); font-size: var(--oneit-text-sm); }
 .oneit-numeric { font-variant-numeric: tabular-nums; }
@@ -570,9 +603,7 @@ details[open] > summary { color: var(--oneit-brand-700); }
 /* Redesign estrutural da fila: a barra de contexto e os filtros funcionam como
    uma única ferramenta de trabalho, enquanto a tabela mantém densidade sem
    aparência de formulário empilhado. */
-[aria-label="Fila de chamados"] > div:first-child {
-  background: linear-gradient(120deg, #ffffff 0%, #f7fbfd 100%);
-}
+[aria-label="Fila de chamados"] > div:first-child { background: var(--oneit-surface); }
 [aria-label="Fila de chamados"] > div:first-child h2 {
   font-size: 18px;
   letter-spacing: -0.02em;
@@ -965,23 +996,22 @@ html[data-oneit-sidebar="collapsed"] .oneit-demo-sidebar nav :is(a, button)[data
 .oneit-catalog-tile {
   border: 1px solid #c9cfda;
   border-radius: 5px;
-  background: linear-gradient(145deg, #ffffff, #dce2eb);
-  box-shadow: 0 2px 3px rgb(15 23 42 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.9);
-  filter: saturate(0.9);
-  transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+  background: var(--oneit-surface);
+  box-shadow: var(--oneit-shadow-sm);
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
 }
 
 .oneit-catalog-class:hover .oneit-catalog-tile,
 .oneit-catalog-class:focus-visible .oneit-catalog-tile {
-  transform: translateY(-3px) scale(1.06);
-  box-shadow: 0 5px 8px rgb(15 23 42 / 0.2), inset 0 1px 0 white;
-  filter: saturate(1.15);
+  background: var(--oneit-brand-100);
+  border-color: var(--oneit-brand-700);
+  box-shadow: var(--oneit-shadow-panel);
 }
 
 .oneit-catalog-tile-active {
   border-color: var(--oneit-orange);
-  background: linear-gradient(145deg, #fff7ed, #fed7aa);
-  box-shadow: 0 3px 7px rgb(243 108 33 / 0.25), inset 0 1px 0 white;
+  background: #fff7ed;
+  box-shadow: var(--oneit-shadow-panel);
 }
 
 /* Catálogo administrativo: a aba atual e as ações de manutenção ficam mais evidentes. */

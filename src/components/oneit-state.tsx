@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 type StateProps = { title: string; description?: string; action?: ReactNode };
 
 export function OneitEmptyState({ title, description, action }: StateProps) {
-  return <div className="oneit-card oneit-state oneit-state--empty flex min-h-32 flex-col items-center justify-center p-6 text-center" role="status" aria-live="polite" data-oneit-state="empty"><span className="oneit-state__icon" aria-hidden="true">○</span><p className="font-semibold text-[var(--oneit-petrol-900)]">{title}</p>{description && <p className="mt-1 max-w-md text-sm text-slate-600">{description}</p>}{action && <div className="mt-4">{action}</div>}</div>;
+  return <div className="oneit-card oneit-state oneit-state--empty flex min-h-32 flex-col items-center justify-center p-6 text-center" role="status" aria-live="polite" data-oneit-state="empty"><span className="oneit-state__icon" aria-hidden="true">—</span><p className="font-semibold text-[var(--oneit-petrol-900)]">{title}</p>{description && <p className="mt-1 max-w-md text-sm text-slate-600">{description}</p>}{action && <div className="mt-4">{action}</div>}</div>;
 }
 
 export function OneitLoadingState({ title = "Carregando…" }: { title?: string }) {

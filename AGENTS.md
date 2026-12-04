@@ -141,3 +141,14 @@ alvo touch de pelo menos 44 px quando operacional, comportamento responsivo, est
 sem regressão funcional e teste automatizado ou contrato visual pertinente. Código local ou build aprovado não
 substitui inspeção renderizada; bloqueios de origem, autenticação ou dispositivo devem ser registrados como
 `implementado, mas não homologado`.
+
+## Governança permanente de Design System e Unslop
+
+- Toda alteração de front-end deve utilizar os tokens e componentes compartilhados documentados em `docs/unslop/design-system.md`.
+- A skill `unslop` deve ser aplicada em nove passagens, nesta ordem: espaçamento, cor, ícones, copy, tipografia, layout, detalhes, visuais e movimento.
+- Cada nova página deve declarar sua finalidade operacional e escolher composição adequada ao contexto: tabela/lista para gestão, hierarquia para dashboard, clareza para formulário, organização temporal para agenda e próxima ação para mobile.
+- É obrigatório validar os estados carregando, vazio, erro, sucesso, foco de teclado, toque e viewport estreito.
+- São proibidos como decoração: gradientes de matiz, glow, blobs, sombras coloridas, emoji, `transition-all`, `animate-pulse` e `hover:scale`.
+- Cores devem seguir uma rampa neutra e um único acento funcional; cores semânticas só indicam estado.
+- Screenshots antes/depois, viewport, testes, bloqueios e decisão visual devem ser registrados em `docs/unslop/` antes de homologar.
+- A qualidade visual só pode ser classificada como homologada após inspeção renderizada em navegador real; build e typecheck isolados não são evidência suficiente.
