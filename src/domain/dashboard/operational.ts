@@ -43,7 +43,8 @@ export function operationalDashboardMetrics(input: {
     const time = Date.parse(value);
     return (input.fromMs === null || time >= input.fromMs) && (input.toMs === null || time <= input.toMs);
   };
-  const closedTicketIds = new Set(input.closedEvents.filter((event) => inPeriod(event.created_at)).map((event) => event.ticket_id));
+  const excludedFromClosure = new Set(["CANCELLED", "DUPLICATE", "INVALID"]);
+  const closedTicketIds = new Set(input.closedEvents.filter((event) => inPeriod(event.created_at) && !excludedFromClosure.has(ticketById.get(event.ticket_id)?.operational_status ?? "")).map((event) => event.ticket_id));
   const closedTickets = input.tickets.filter((ticket) => closedTicketIds.has(ticket.id));
   const activeTickets = input.tickets.filter((ticket) => ticket.administrative_status !== "CLOSED" && !["CANCELLED", "DUPLICATE", "INVALID", "OUT_OF_SCOPE", "TECHNICALLY_COMPLETED"].includes(ticket.operational_status));
   const poleCounts = new Map<string, number>();

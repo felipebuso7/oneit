@@ -17,4 +17,13 @@ describe("dashboard operacional", () => {
     const metrics = operationalDashboardMetrics({ tickets: [], locations: [], regions: [], technicians: [], materials: [], travel: [], closedEvents: [], fromMs: null, toMs: null });
     expect(metrics.kpis.unproductiveVisits).toBeNull();
   });
+
+  it("não conta cancelados, duplicados ou inválidos como fechados", () => {
+    const metrics = operationalDashboardMetrics({
+      tickets: [{ id: "cancelled", organization_id: "org-1", location_id: "loc-1", service_type_code: null, category_code: null, assigned_technician_id: null, operational_status: "CANCELLED", administrative_status: "CLOSED", opened_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" }],
+      locations: [], regions: [], technicians: [], materials: [], travel: [], closedEvents: [{ ticket_id: "cancelled", created_at: "2026-12-01T00:00:00Z" }], fromMs: null, toMs: null,
+    });
+    expect(metrics.kpis.closedTickets).toBe(0);
+    expect(metrics.kpis.backlog).toBe(0);
+  });
 });
