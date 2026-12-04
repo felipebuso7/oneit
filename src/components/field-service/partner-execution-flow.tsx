@@ -136,20 +136,23 @@ export function PartnerExecutionFlow({ access, apiAccess, onLocalComplete }: { a
   // checkout. This protects mobile forms from reloads and transient failures.
   useEffect(() => {
     if (!draftKey || draftHydrated.current) return;
-    try {
-      const raw = window.localStorage.getItem(draftKey);
-      if (raw) {
-        const draft = JSON.parse(raw) as { report?: string; name?: string; signature?: string; evidence?: Evidence[]; materials?: UsedMaterial[] };
-        if (typeof draft.report === "string" && draft.report.length > report.length) setReport(draft.report);
-        if (typeof draft.name === "string" && draft.name.length > name.length) setName(draft.name);
-        if (typeof draft.signature === "string" && draft.signature.length > signature.length) setSignature(draft.signature);
-        if (Array.isArray(draft.evidence) && draft.evidence.length > evidence.length) setEvidence(draft.evidence);
-        if (Array.isArray(draft.materials) && draft.materials.length > usedMaterials.length) setUsedMaterials(draft.materials);
-        setNotice("Rascunho local recuperado. Confirme as informações antes de continuar.");
-      }
-    } catch { /* storage indisponível/quota cheia não bloqueia o atendimento */ }
-    draftHydrated.current = true;
-  }, [draftKey, report.length, name.length, signature.length, evidence.length, usedMaterials.length]);
+    const hydrationTimer = window.setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(draftKey);
+        if (raw) {
+          const draft = JSON.parse(raw) as { report?: string; name?: string; signature?: string; evidence?: Evidence[]; materials?: UsedMaterial[] };
+          if (typeof draft.report === "string") setReport((current) => draft.report!.length > current.length ? draft.report! : current);
+          if (typeof draft.name === "string") setName((current) => draft.name!.length > current.length ? draft.name! : current);
+          if (typeof draft.signature === "string") setSignature((current) => draft.signature!.length > current.length ? draft.signature! : current);
+          if (Array.isArray(draft.evidence)) setEvidence((current) => draft.evidence!.length > current.length ? draft.evidence! : current);
+          if (Array.isArray(draft.materials)) setUsedMaterials((current) => draft.materials!.length > current.length ? draft.materials! : current);
+          setNotice("Rascunho local recuperado. Confirme as informações antes de continuar.");
+        }
+      } catch { /* storage indisponível/quota cheia não bloqueia o atendimento */ }
+      draftHydrated.current = true;
+    }, 0);
+    return () => window.clearTimeout(hydrationTimer);
+  }, [draftKey]);
 
   useEffect(() => {
     if (!draftKey || !draftHydrated.current) return;
