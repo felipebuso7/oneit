@@ -1,0 +1,76 @@
+export type OperationalTicket = {
+  id: string;
+  location_id: string;
+  service_type_code: string | null;
+  category_code: string | null;
+  assigned_technician_id: string | null;
+  operational_status: string;
+  administrative_status: string;
+  opened_at: string;
+  updated_at: string;
+};
+
+export type OperationalLocation = { id: string; name: string; region_id: string | null };
+export type OperationalRegion = { id: string; name: string };
+export type OperationalTechnician = { id: string; full_name: string };
+export type OperationalMaterial = { ticket_id: string; material_name: string; quantity: number };
+export type OperationalTravel = { ticket_id: string; one_way_km: number | null; total_km: number | null };
+export type ClosedEvent = { ticket_id: string; created_at: string };
+
+type Rank = { label: string; value: number; detail?: string };
+
+function ranked(values: Map<string, number>, limit = 8): Rank[] {
+  return [...values.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([label, value]) => ({ label, value }));
+}
+
+export function operationalDashboardMetrics(input: {
+  tickets: OperationalTicket[];
+  locations: OperationalLocation[];
+  regions: OperationalRegion[];
+  technicians: OperationalTechnician[];
+  materials: OperationalMaterial[];
+  travel: OperationalTravel[];
+  closedEvents: ClosedEvent[];
+  fromMs: number | null;
+  toMs: number | null;
+}) {
+  const locationById = new Map(input.locations.map((item) => [item.id, item]));
+  const regionById = new Map(input.regions.map((item) => [item.id, item]));
+  const technicianById = new Map(input.technicians.map((item) => [item.id, item]));
+  const ticketById = new Map(input.tickets.map((item) => [item.id, item]));
+  const inPeriod = (value: string) => {
+    const time = Date.parse(value);
+    return (input.fromMs === null || time >= input.fromMs) && (input.toMs === null || time <= input.toMs);
+  };
+  const closedTicketIds = new Set(input.closedEvents.filter((event) => inPeriod(event.created_at)).map((event) => event.ticket_id));
+  const closedTickets = input.tickets.filter((ticket) => closedTicketIds.has(ticket.id));
+  const activeTickets = input.tickets.filter((ticket) => ticket.administrative_status !== "CLOSED" && !["CANCELLED", "DUPLICATE", "INVALID", "OUT_OF_SCOPE", "TECHNICALLY_COMPLETED"].includes(ticket.operational_status));
+  const poleCounts = new Map<string, number>();
+  const regionCounts = new Map<string, number>();
+  const serviceCounts = new Map<string, number>();
+  const technicianCounts = new Map<string, number>();
+  for (const ticket of input.tickets.filter((item) => inPeriod(item.opened_at))) {
+    const location = locationById.get(ticket.location_id);
+    const pole = location?.name?.trim() || "Polo não informado";
+    poleCounts.set(pole, (poleCounts.get(pole) ?? 0) + 1);
+    const region = (location?.region_id && regionById.get(location.region_id)?.name) || "Região não informada";
+    regionCounts.set(region, (regionCounts.get(region) ?? 0) + 1);
+    const service = ticket.service_type_code || ticket.category_code || "Serviço não classificado";
+    serviceCounts.set(service, (serviceCounts.get(service) ?? 0) + 1);
+    const technician = ticket.assigned_technician_id ? technicianById.get(ticket.assigned_technician_id)?.full_name : null;
+    const technicianLabel = technician || "Técnico não informado";
+    if (closedTicketIds.has(ticket.id)) technicianCounts.set(technicianLabel, (technicianCounts.get(technicianLabel) ?? 0) + 1);
+  }
+  const materialCounts = new Map<string, number>();
+  for (const material of input.materials) {
+    const ticket = ticketById.get(material.ticket_id);
+    if (ticket && closedTicketIds.has(ticket.id)) materialCounts.set(material.material_name || "Material não informado", (materialCounts.get(material.material_name || "Material não informado") ?? 0) + Number(material.quantity || 0));
+  }
+  const travel = input.travel.filter((item) => closedTicketIds.has(item.ticket_id) && item.one_way_km != null);
+  const averageKm = travel.length ? travel.reduce((sum, item) => sum + Number(item.one_way_km || 0), 0) / travel.length : null;
+  return {
+    kpis: { closedTickets: closedTickets.length, backlog: activeTickets.length, unproductiveVisits: null as number | null, averageKm, averageKmCount: travel.length },
+    charts: { topPoles: ranked(poleCounts), topRegions: ranked(regionCounts), topServices: ranked(serviceCounts), topMaterials: ranked(materialCounts), closedByTechnician: ranked(technicianCounts) },
+    metadata: { recordsConsidered: input.tickets.length, closedRecordsConsidered: closedTickets.length },
+  };
+}
