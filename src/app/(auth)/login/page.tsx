@@ -31,7 +31,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         {error === "environment" ? <p className="oneit-login-message oneit-login-message-error" role="alert">O ambiente de produção não está configurado para autenticação. Contate o administrador.</p> : error ? <p className="oneit-login-message oneit-login-message-error" role="alert">Não foi possível concluir a autenticação. Tente novamente ou contate o administrador.</p> : null}
         {selfHosted ? <a href="/api/auth/oidc/login?next=/portal" className="oneit-login-submit oneit-login-submit-link">Entrar com OneIT ID</a> : <>
           <label className="oneit-login-label" htmlFor="email">E-mail</label>
-          <input autoFocus className="oneit-login-input" id="email" name="email" type="email" autoComplete="email" required aria-describedby="email-hint" />
+          <input autoFocus className="oneit-login-input oneit-login-input-standalone" id="email" name="email" type="email" autoComplete="email" required aria-describedby="email-hint" />
           <span id="email-hint" className="sr-only">Informe seu e-mail corporativo</span>
           <label className="oneit-login-label oneit-login-label-spaced" htmlFor="password">Senha</label>
           <PasswordInput />

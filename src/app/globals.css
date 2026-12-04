@@ -176,7 +176,8 @@ body {
 .oneit-login-subtitle { margin-top: 8px; color: #4e6472; font-size: 14px; line-height: 1.5; }
 .oneit-login-label { display: block; margin-top: 24px; color: #263b49; font-size: 14px; font-weight: 600; }
 .oneit-login-label-spaced { margin-top: 16px; }
-.oneit-login-input { min-height: 44px; border: 1px solid #b9c7cf; border-radius: 8px; background: #fff; color: #374151; padding: 10px 12px; font-size: 16px; line-height: 22px; outline: none; transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
+.oneit-login-input { display: block; box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #b9c7cf; border-radius: 8px; background: #fff; color: #374151; padding: 10px 12px; font-size: 16px; line-height: 22px; outline: none; transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
+.oneit-login-input-standalone { margin-top: 8px; }
 .oneit-login-input:hover { border-color: #70818c; }
 .oneit-login-input:focus-visible { border-color: #2563eb; box-shadow: 0 0 0 3px rgb(37 99 235 / .18); }
 .oneit-login-input:disabled { cursor: not-allowed; background: #edf1f5; color: #70818c; }
