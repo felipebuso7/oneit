@@ -1,9 +1,12 @@
 # Diretrizes de UX
 
-- Filas: mostrar identificador, cliente, polo, responsável, data, estado e próxima ação na mesma leitura.
-- Formulários: agrupar por decisão, manter labels visíveis, validar contexto e confirmar persistência antes de fechar.
-- Agendas: eixo temporal explícito, eventos clicáveis, conflito visível e retorno preservando filtros.
-- Portal técnico: uma ação primária por etapa, pendências explícitas, linguagem operacional e toque confortável.
-- Dashboards: uma métrica principal, um gráfico com significado e uma lista contextual; não replicar cards.
-- Erros: explicar o que falhou, o que foi preservado e qual é a próxima ação.
-- Mobile: reduzir colunas, não reduzir legibilidade; ações destrutivas exigem confirmação proporcional.
+- Filas mostram OS, cliente, polo, responsável, data, estado e próxima ação na mesma leitura.
+- Dashboards usam uma métrica principal, uma visualização com significado e uma lista contextual.
+- Formulários agrupam campos por decisão; labels permanecem visíveis e erros ficam associados ao campo.
+- Agendas mostram eixo temporal, conflito, disponibilidade e retorno preservando filtros.
+- Detalhes de OS usam a timeline para conectar despacho, agenda, deslocamento, atendimento e validação.
+- Portal técnico oferece uma ação principal por etapa, salvamento explícito e recuperação de rascunho.
+- Erros explicam o que falhou, o que foi preservado e a próxima ação.
+- Mobile reduz colunas, não reduz legibilidade; touch targets têm no mínimo 44px.
+- Empty states explicam a ausência e oferecem ação contextual.
+- Drawer e modal são reservados para decisão, edição contextual e confirmação proporcional.

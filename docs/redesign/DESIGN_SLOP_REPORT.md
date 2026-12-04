@@ -1,13 +1,20 @@
-# Relatório de sinais Unslop
+# Relatório de sinais de AI Design Slop
 
-| Sinal | Local | Impacto | Tratamento |
+| Sinal | Evidência | Criticidade | Tratamento |
 |---|---|---:|---|
-| Componentes paralelos de navegação | `src/components/portal-sidebar*.tsx` | alto | consolidar após validação de permissões |
-| Valores Tailwind locais | páginas demo e formulários | médio | migrar para tokens |
-| Hierarquia variável de tabelas | módulos administrativos | alto | usar `OneitDataTable` |
-| Cards com densidade desigual | dashboards e estados | médio | ajustar por finalidade |
-| Loading animado | anexos do parceiro | baixo | manter durante carregamento real |
-| Copy técnica | fluxos operacionais | médio | revisar por perfil |
-| Navegação mobile a validar | portal e agenda | alto | teste em viewport/dispositivo |
+| Chrome paralelo | três sidebars | alta | convergir após matriz de permissões |
+| Classes locais repetidas | páginas demo e formulários | média | consumir tokens/componentes |
+| Densidade desigual | dashboards, filas e SGSTI | alta | escolher tabela, lista ou composição pela finalidade |
+| Uppercase rastreado | telas legadas | média | sentence case e três papéis de texto |
+| Cantos/pills em excesso | contagens e status | média | raio por função; pills somente semânticos |
+| Hover com escala | galeria de evidências | baixa | superfície/opacidade, sem zoom |
+| Copy técnica redundante | fluxos operacionais | média | instruções curtas e ação seguinte explícita |
 
-Não foram encontradas evidências de gradientes cromáticos obrigatórios, glows ou emojis decorativos nos componentes centrais revisados.
+## Sinais já eliminados no núcleo
+
+- Gradientes cromáticos globais: 0.
+- `transition-all`: 0.
+- `animate-pulse`: removido do placeholder de anexos.
+- Emojis decorativos detectados: 0.
+
+`rounded-full` em status/dots e cores semânticas foram mantidos quando carregam significado operacional. A classificação final exige inspeção renderizada por rota.

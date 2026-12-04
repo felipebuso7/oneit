@@ -1,31 +1,90 @@
 import { requireUser } from "@/lib/auth/current-user";
-import { dashboardMetrics } from "@/domain/dashboard/metrics";
-import { olaMetrics, resolutionMetrics, responseMetrics } from "@/domain/dashboard/service-levels";
-import { operationalInsights } from "@/domain/dashboard/insights";
-import { pauseServiceLevel, resumeServiceLevel } from "../sla/actions";
-import { OneitEmptyState, OneitKpiGrid, OneitPageHeader, OneitSection } from "@/components/oneit";
-const labels: Record<string, string> = { PENDING_CUSTOMER: "Cliente", PENDING_ACCESS: "Acesso", PENDING_MATERIAL: "Material", PENDING_THIRD_PARTY: "Terceiro", PENDING_CLIENT_IT: "TI do cliente", WAITING_AUTHORIZATION: "Autorização" };
-const statusLabels: Record<string, string> = { ...labels, NEW: "Nova", TRIAGE: "Triagem", AWAITING_SCHEDULING: "Aguardando agenda", SCHEDULED: "Agendada", ASSIGNED: "Atribuída", TRAVEL_STARTED: "Deslocamento", ON_SITE: "No local", WORK_STARTED: "Atendimento iniciado", IN_PROGRESS: "Em atendimento", RESCHEDULED: "Reagendada" };
-type PageProps = { searchParams: Promise<{ period?: string }> };
-export default async function DashboardPage({ searchParams }: PageProps) {
-  const { period: requestedPeriod } = await searchParams;
-  const period = requestedPeriod === "7" || requestedPeriod === "30" || requestedPeriod === "90" ? Number(requestedPeriod) : 30;
+import { operationalDashboardMetrics, type OperationalTicket } from "@/domain/dashboard/operational";
+import { OneitEmptyState, OneitMetricCard, OneitPageHeader, OneitSection } from "@/components/oneit";
+import { FilterForm as CompactFilterForm } from "./filter-form";
+
+type Params = { competency?: string; from?: string; to?: string; locationId?: string; regionId?: string; customerId?: string; technicianId?: string; status?: string };
+const validDate = (value: string | undefined) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
+function monthBounds(value: string | undefined) { if (!value || !/^\d{4}-\d{2}$/.test(value)) return null; const [year, month] = value.split("-").map(Number); return { from: `${value}-01`, to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10) }; }
+function queryString(params: Params) { const query = new URLSearchParams(); for (const [key, value] of Object.entries(params)) if (value) query.set(key, value); const encoded = query.toString(); return encoded ? `?${encoded}` : ""; }
+
+function RankList({ title, description, rows, total }: { title: string; description: string; rows: Array<{ label: string; value: number }>; total: number }) {
+  const max = Math.max(1, ...rows.map((row) => row.value));
+  return <OneitSection title={title} description={description}>{rows.length ? <><div className="space-y-3">{rows.map((row) => <div key={row.label}><div className="flex justify-between gap-3 text-sm"><span className="truncate text-slate-700">{row.label}</span><strong className="tabular-nums text-slate-900">{row.value}</strong></div><div className="mt-1 h-2 rounded bg-slate-100"><div className="h-2 rounded bg-[#0b4b78]" style={{ width: `${(row.value / max) * 100}%` }} /></div></div>)}</div>{total > 5 ? <p className="mt-3 text-xs text-slate-500">Exibindo os 5 principais</p> : null}</> : <OneitEmptyState title="Nenhum dado encontrado para os filtros selecionados" description="Não há registros confiáveis nesta seleção." />}</OneitSection>;
+}
+
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<Params> }) {
+  const params = await searchParams;
   const { supabase, user } = await requireUser();
   const { data: roles, error: roleError } = await supabase.from("user_roles").select("organization_id").eq("user_id", user.id).in("role", ["MANAGER", "DISPATCHER", "ORG_ADMIN", "SUPER_ADMIN"]);
   if (roleError) throw new Error("Não foi possível validar a permissão do painel.");
-  if (!roles?.length) return <section className="p-8"><h1 className="text-2xl font-semibold">Painel operacional</h1><p className="mt-3">Seu perfil não possui acesso ao painel.</p></section>;
-  const organizationIds = [...new Set(roles.map((role) => role.organization_id))];
-  const [{ data: tickets, error }, { data: assets, error: assetError }] = await Promise.all([
-    supabase.from("tickets").select("id, ticket_number, title, organization_id, version, priority, operational_status, administrative_status, opened_at, updated_at").in("organization_id", organizationIds).order("updated_at", { ascending: false }).limit(500),
-    supabase.from("assets").select("id,status").in("organization_id", organizationIds).limit(5000),
+  const organizationIds = [...new Set((roles ?? []).map((role) => role.organization_id))];
+  if (!organizationIds.length) return <section className="p-8"><h1 className="text-2xl font-semibold">Dashboard</h1><p className="mt-3 text-slate-600">Seu perfil não possui acesso ao dashboard operacional.</p></section>;
+  const [ticketResult, locationsResult, regionsResult, techniciansResult, customersResult, accessResult, locationScopeResult] = await Promise.all([
+    supabase.from("tickets").select("id,organization_id,location_id,customer_id,service_type_code,category_code,assigned_technician_id,operational_status,administrative_status,opened_at,updated_at").in("organization_id", organizationIds).order("updated_at", { ascending: false }).limit(2000),
+    supabase.from("customer_locations").select("id,name,region_id").in("organization_id", organizationIds).eq("active", true).order("name"),
+    supabase.from("regions").select("id,name").in("organization_id", organizationIds).eq("active", true).order("name"),
+    supabase.from("technicians").select("id,full_name,user_id,organization_id").in("organization_id", organizationIds).eq("active", true).order("full_name"),
+    supabase.from("customers").select("id,name").in("organization_id", organizationIds).eq("active", true).order("name"),
+    supabase.from("user_module_access").select("organization_id,module_key,enabled,visibility_scope").eq("user_id", user.id).in("organization_id", organizationIds).in("module_key", ["OPERATION", "FIELD_SERVICE"]),
+    supabase.from("user_location_access_scopes").select("organization_id,location_id").eq("user_id", user.id).in("organization_id", organizationIds),
   ]);
-  if (error || assetError) throw new Error("Não foi possível carregar os indicadores.");
-  const ids = (tickets ?? []).map((ticket) => ticket.id); const [{ data: levels, error: levelError }, { data: pauses, error: pauseError }] = await Promise.all([ids.length ? supabase.from("ticket_service_levels").select("ticket_id, response_due_at, resolution_due_at, ola_due_at, response_met_at, ola_met_at").in("ticket_id", ids) : Promise.resolve({ data: [], error: null }), ids.length ? supabase.from("ticket_service_level_pauses").select("ticket_id, id, reason, started_at").in("ticket_id", ids).is("resumed_at", null) : Promise.resolve({ data: [], error: null })]);
-  if (levelError || pauseError) throw new Error("Não foi possível carregar as metas de resolução.");
-  const metrics = dashboardMetrics(tickets ?? []); const pausedIds = (pauses ?? []).map((pause) => pause.ticket_id); const resolution = resolutionMetrics(tickets ?? [], levels ?? [], pausedIds); const response = responseMetrics(tickets ?? [], levels ?? [], pausedIds); const ola = olaMetrics(tickets ?? [], levels ?? [], pausedIds); const insights = operationalInsights(tickets ?? [], period); const active = (tickets ?? []).filter((ticket) => !["TECHNICALLY_COMPLETED", "OUT_OF_SCOPE", "CANCELLED", "DUPLICATE", "INVALID"].includes(ticket.operational_status));
-  const assetMetrics = { active: (assets ?? []).filter((asset) => asset.status === "ACTIVE").length, maintenance: (assets ?? []).filter((asset) => asset.status === "MAINTENANCE").length, retired: (assets ?? []).filter((asset) => asset.status === "RETIRED").length };
-  const primaryCards = [["Backlog aberto", metrics.backlog, "default"], ["Agendados", metrics.scheduled, "default"], ["Em campo", metrics.field, "default"], ["Pendências", metrics.pending, "attention"], ["Aguardando revisão", metrics.awaitingReview, "attention"], [`Entradas nos últimos ${period} dias`, insights.openedInPeriod, "default"], ["Abertas há mais de 48 h", metrics.agedOver48h, "attention"]] as const;
-  const secondaryMetrics = [["Metas de resolução ativas", resolution.configured], ["Pausas de SLA abertas", resolution.paused], ["Resposta vencida", response.overdue], ["OLA vencida", ola.overdue], ["Resolução vencida", resolution.overdue], ["Ativos em operação", assetMetrics.active], ["Ativos em manutenção", assetMetrics.maintenance], ["Ativos baixados", assetMetrics.retired]] as const;
-  const maxStatus = Math.max(1, ...insights.activeByStatus.map(([, value]) => value)); const maxPriority = Math.max(1, ...insights.activeByPriority.map(([, value]) => value));
-  return <section className="mx-auto max-w-6xl p-5 sm:p-8"><OneitPageHeader eyebrow="Gestão" title="Painel operacional" description="Visão das OS mais recentemente atualizadas nas organizações autorizadas. Prazos seguem em minutos corridos, sem calendário comercial." actions={<div className="flex flex-wrap gap-2 text-sm">{[7, 30, 90].map((days) => <a key={days} href={`/portal/dashboard?period=${days}`} className={`rounded-lg px-3 py-2 font-medium ${period === days ? "bg-slate-900 text-white" : "border border-slate-300 bg-white"}`}>Últimos {days} dias</a>)}</div>} /><div className="mt-6"><OneitKpiGrid items={primaryCards.map(([label, value, tone]) => ({ label, value, tone }))} /></div><OneitSection className="mt-6" title="Indicadores complementares" description="Métricas de SLA e inventário ficam disponíveis sem competir com a leitura da operação."><dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">{secondaryMetrics.map(([label, value]) => <div key={label} className="border-l-2 border-slate-200 pl-3"><dt className="text-xs text-slate-500">{label}</dt><dd className="mt-1 text-xl font-semibold text-slate-900">{value}</dd></div>)}</dl></OneitSection><div className="mt-6 grid gap-6 lg:grid-cols-2"><OneitSection title="Backlog por etapa"><div className="space-y-3">{insights.activeByStatus.map(([status, value]) => <div key={status}><div className="flex justify-between text-sm"><span>{statusLabels[status] ?? status}</span><strong>{value}</strong></div><div className="mt-1 h-2 rounded bg-slate-100"><div className="h-2 rounded bg-cyan-700" style={{ width: `${(value / maxStatus) * 100}%` }} /></div></div>)}{!insights.activeByStatus.length ? <OneitEmptyState title="Sem backlog aberto" description="Nenhuma OS aberta está visível para este escopo." /> : null}</div></OneitSection><OneitSection title="Backlog por prioridade"><div className="space-y-3">{insights.activeByPriority.map(([priority, value]) => <div key={priority}><div className="flex justify-between text-sm"><span>Prioridade P{priority}</span><strong>{value}</strong></div><div className="mt-1 h-2 rounded bg-slate-100"><div className="h-2 rounded bg-slate-700" style={{ width: `${(value / maxPriority) * 100}%` }} /></div></div>)}{!insights.activeByPriority.length ? <OneitEmptyState title="Sem prioridades ativas" description="Nenhuma OS aberta está visível para este escopo." /> : null}</div></OneitSection></div><OneitSection className="mt-6" title="Backlog recente">{!active.length ? <OneitEmptyState title="Nenhuma OS aberta" description="Não há chamados ativos para acompanhar neste momento." /> : <ul className="divide-y">{active.slice(0, 25).map((ticket) => { const level = (levels ?? []).find((item) => item.ticket_id === ticket.id); const pause = (pauses ?? []).find((item) => item.ticket_id === ticket.id); return <li key={ticket.id} className="py-3 text-sm"><strong>{ticket.ticket_number}</strong> — {ticket.title}<span className="ml-2 text-slate-600">{labels[ticket.operational_status] ? `Pendência: ${labels[ticket.operational_status]}` : statusLabels[ticket.operational_status] ?? ticket.operational_status}</span>{level ? <details className="mt-2"><summary className="cursor-pointer">Metas SLA/OLA configuradas{pause ? " — pausadas" : ""}</summary><p className="mt-2">{pause ? `Pausada: ${pause.reason}` : "Pausa manual disponível somente com motivo e auditoria."}</p><form action={pause ? resumeServiceLevel : pauseServiceLevel} className="mt-2 space-y-2"><input type="hidden" name="ticketId" value={ticket.id} /><input type="hidden" name="version" value={ticket.version} /><textarea required name="reason" minLength={10} maxLength={2000} placeholder={pause ? "Motivo da retomada" : "Motivo da pausa"} className="block w-full rounded border p-2" /><button className="rounded border px-3 py-2">{pause ? "Retomar prazo" : "Pausar prazo"}</button></form></details> : null}</li>; })}</ul>}</OneitSection></section>;
+  if (ticketResult.error || locationsResult.error || regionsResult.error || techniciansResult.error || customersResult.error || accessResult.error || locationScopeResult.error) throw new Error("Não foi possível carregar os dados do dashboard.");
+  const { data: tickets } = ticketResult;
+  const { data: locations } = locationsResult;
+  const { data: regions } = regionsResult;
+  const { data: technicians } = techniciansResult;
+  const { data: customers } = customersResult;
+  const invalidPeriod = Boolean(params.from || params.to) && (!validDate(params.from) || !validDate(params.to) || Date.parse(`${params.from}T00:00:00Z`) > Date.parse(`${params.to}T00:00:00Z`));
+  const accessByOrganization = new Map<string, { enabled: boolean; scope: string; module: string }>();
+  for (const access of accessResult.data ?? []) {
+    if (!access.enabled) continue;
+    const current = accessByOrganization.get(access.organization_id);
+    const restrictive = access.visibility_scope !== "ALL_LOCATIONS";
+    if (!current || (restrictive && current.scope === "ALL_LOCATIONS") || access.module_key === "FIELD_SERVICE") {
+      accessByOrganization.set(access.organization_id, { enabled: true, scope: access.visibility_scope, module: access.module_key });
+    }
+  }
+  const scopedLocations = new Map<string, Set<string>>();
+  for (const scope of locationScopeResult.data ?? []) {
+    const locations = scopedLocations.get(scope.organization_id) ?? new Set<string>();
+    locations.add(scope.location_id);
+    scopedLocations.set(scope.organization_id, locations);
+  }
+  const technicianRows = (technicians ?? []) as Array<{ id: string; full_name: string; user_id: string | null; organization_id: string }>;
+  const ownTechnicianIds = new Set(technicianRows.filter((item) => item.user_id === user.id).map((item) => item.id));
+  const ticketRows = ((tickets ?? []) as Array<OperationalTicket & { organization_id: string; customer_id: string }>).filter((ticket) => {
+    const access = accessByOrganization.get(ticket.organization_id);
+    if (!access || access.scope === "ALL_LOCATIONS") return true;
+    if (access.scope === "SELECTED_LOCATIONS") return scopedLocations.get(ticket.organization_id)?.has(ticket.location_id) ?? false;
+    if (access.scope === "OWN_ASSIGNMENTS") return ticket.assigned_technician_id !== null && ownTechnicianIds.has(ticket.assigned_technician_id);
+    // OWN_LEVEL has no persisted hierarchy relation in the current schema.
+    // Fail closed rather than broadening access accidentally.
+    return false;
+  });
+  const ticketIds = ticketRows.map((item) => item.id);
+  const [historyResult, materialsResult, ordersResult] = await Promise.all([
+    ticketIds.length ? supabase.from("ticket_status_history").select("ticket_id,created_at").in("ticket_id", ticketIds).eq("dimension", "ADMINISTRATIVE").eq("next_status", "CLOSED") : Promise.resolve({ data: [], error: null }),
+    ticketIds.length ? supabase.from("ticket_materials").select("ticket_id,material_name,quantity").in("ticket_id", ticketIds) : Promise.resolve({ data: [], error: null }),
+    ticketIds.length ? supabase.from("service_orders").select("id,ticket_id").in("ticket_id", ticketIds) : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (historyResult.error || materialsResult.error || ordersResult.error) throw new Error("Não foi possível carregar as dimensões operacionais do dashboard.");
+  const { data: history } = historyResult;
+  const { data: materials } = materialsResult;
+  const { data: orders } = ordersResult;
+  const orderIds = (orders ?? []).map((item) => item.id);
+  const travelResult = orderIds.length ? await supabase.from("service_order_travel_reviews").select("service_order_id,one_way_km,total_km").in("service_order_id", orderIds) : { data: [], error: null };
+  if (travelResult.error) throw new Error("Não foi possível carregar as distâncias validadas do dashboard.");
+  const { data: travel } = travelResult;
+  const orderToTicket = new Map((orders ?? []).map((item) => [item.id, item.ticket_id]));
+  const travelRows = (travel ?? []).map((item) => ({ ticket_id: orderToTicket.get(item.service_order_id) ?? "", one_way_km: item.one_way_km, total_km: item.total_km }));
+  const locationById = new Map((locations ?? []).map((item) => [item.id, item]));
+  const filtered = ticketRows.filter((ticket) => (!params.locationId || ticket.location_id === params.locationId) && (!params.regionId || locationById.get(ticket.location_id)?.region_id === params.regionId) && (!params.customerId || ticket.customer_id === params.customerId) && (!params.technicianId || ticket.assigned_technician_id === params.technicianId) && (!params.status || ticket.operational_status === params.status));
+  const bounds = params.from && params.to && validDate(params.from) && validDate(params.to) ? { from: params.from, to: params.to } : monthBounds(params.competency);
+  const fromMs = bounds ? Date.parse(`${bounds.from}T00:00:00-03:00`) : null;
+  const toMs = bounds ? Date.parse(`${bounds.to}T23:59:59.999-03:00`) : null;
+  const metrics = operationalDashboardMetrics({ tickets: invalidPeriod ? [] : filtered, locations: locations ?? [], regions: regions ?? [], technicians: technicians ?? [], materials: materials ?? [], travel: travelRows, closedEvents: history ?? [], fromMs: invalidPeriod ? null : fromMs, toMs: invalidPeriod ? null : toMs });
+  const periodText = bounds ? `${new Date(`${bounds.from}T00:00:00`).toLocaleDateString("pt-BR")} a ${new Date(`${bounds.to}T00:00:00`).toLocaleDateString("pt-BR")}` : "todo o histórico visível";
+  const kpis = [["Chamados fechados", metrics.kpis.closedTickets, "No período"], ["Backlog atual", metrics.kpis.backlog, "Estado atual"], ["KM médio dos atendimentos", metrics.kpis.averageKm == null ? "—" : `${metrics.kpis.averageKm.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`, metrics.kpis.averageKm == null ? "Sem distância validada" : `${metrics.kpis.averageKmCount} atendimento(s) considerados`], ["Visitas improdutivas", "—", "Indicador indisponível: não há status oficial persistido"]] as const;
+  return <section className="mx-auto max-w-7xl p-5 sm:p-8"><OneitPageHeader eyebrow="Gestão" title="Dashboard operacional" description={`Indicadores calculados no servidor a partir dos registros autorizados · ${periodText}`} actions={<a className="oneit-button border border-slate-300 bg-white text-slate-700" href={`/portal${queryString(params)}`}>Atualizar dados</a>} /><CompactFilterForm params={params} customers={customers ?? []} technicians={technicians ?? []} locations={locations ?? []} regions={regions ?? []} />{invalidPeriod ? <p role="alert" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Período inválido: informe datas no formato correto e certifique-se de que a data inicial não seja posterior à final.</p> : null}<section className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{kpis.map(([title, value, note], index) => <OneitMetricCard key={title} label={title} value={value} hint={note} tone={index === 0 ? "info" : "default"} />)}</section><div className="mt-6 grid gap-5 lg:grid-cols-2"><RankList title="Polos com mais solicitações" description="Chamados abertos dentro do filtro, agrupados pelo polo mestre." rows={metrics.charts.topPoles} total={metrics.metadata.rankingTotals.topPoles} /><RankList title="Regiões com mais solicitações" description="Região vinculada ao polo; não é inferida pelo endereço." rows={metrics.charts.topRegions} total={metrics.metadata.rankingTotals.topRegions} /><RankList title="Serviços mais requisitados" description="Código de serviço ou categoria persistida no chamado." rows={metrics.charts.topServices} total={metrics.metadata.rankingTotals.topServices} /><RankList title="Chamados fechados por técnico" description="Técnico realmente vinculado ao chamado fechado." rows={metrics.charts.closedByTechnician} total={metrics.metadata.rankingTotals.closedByTechnician} /><RankList title="Materiais mais utilizados" description="Quantidade registrada em atendimentos fechados." rows={metrics.charts.topMaterials} total={metrics.metadata.rankingTotals.topMaterials} /></div><OneitSection className="mt-6" title="Escopo do cálculo" description="O dashboard não inventa indicadores quando não existe uma fonte oficial persistida."><dl className="grid gap-4 text-sm sm:grid-cols-3"><div><dt className="text-slate-500">Registros considerados</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{metrics.metadata.recordsConsidered}</dd></div><div><dt className="text-slate-500">Fechamentos identificados</dt><dd className="mt-1 text-xl font-semibold tabular-nums">{metrics.metadata.closedRecordsConsidered}</dd></div><div><dt className="text-slate-500">Fonte temporal</dt><dd className="mt-1 font-medium text-slate-900">Abertura e histórico administrativo</dd></div></dl></OneitSection></section>;
 }

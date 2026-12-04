@@ -1,27 +1,29 @@
-# Design System proprietário OneIT — proposta
+# Design System proprietário OneIT — proposta v2
 
 ## Princípios
 
-1. O estado operacional é mais importante que a decoração.
-2. Uma tela tem um ponto de atenção principal.
-3. Densidade acompanha a tarefa: filas densas, formulários claros, dashboards interpretáveis e mobile direto.
-4. Dados reais e relações oficiais nunca são substituídos por conteúdo ilustrativo.
-5. A cor comunica estado; não preenche espaço.
+1. O estado operacional tem prioridade sobre decoração.
+2. Cada tela possui um ponto de atenção principal.
+3. Densidade acompanha a tarefa: filas densas, dashboards interpretáveis, formulários claros e mobile sequencial.
+4. Cor comunica estado ou ação; não preenche espaço.
+5. Componentes compartilhados são a única fonte de chrome, foco, erro e loading.
 
-## Tokens semânticos
+## Arquitetura
 
-Base proposta: `surface.canvas`, `surface.panel`, `surface.raised`, `content.primary`, `content.secondary`,
-`content.muted`, `border.subtle`, `brand.structure`, `accent.action`, `state.success`, `state.warning`,
-`state.danger`, `state.info`, `focus.ring`.
-
-Escala: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64. Controles 40 px; toque 44 px; linhas de tabela 44–48 px.
+- **Primitivos:** tokens de cor, espaço, tipo, raio, elevação, foco e movimento.
+- **Semânticos:** canvas, surface, content, border, action e state.
+- **Componentes:** shell, navegação, controls, data display, overlays, feedback e field service.
+- **Composições:** dashboard, fila, detalhe de OS, agenda, formulário e jornada móvel.
 
 ## Layout
 
-Sidebar 248 px em desktop, header 60 px, conteúdo com padding 24–32 px e largura fluida até 1440 px.
-Breakpoints: 640 (mobile), 768 (tablet), 1024 (desktop compacto), 1280 (desktop amplo).
+Sidebar 248px desktop; header 60px; conteúdo com padding 24–32px; largura máxima 1440px.
+Breakpoints: 640, 768, 1024 e 1280px. Controles desktop 40px; alvos touch 44–48px.
 
-## Acessibilidade
+## Estados obrigatórios
 
-Contraste AA, foco visível, ordem de leitura semântica, labels persistentes, erro associado ao campo, Escape
-em overlays e nenhum estado comunicado somente por cor.
+Todo componente interativo deve definir default, hover, focus-visible, active, disabled, loading, erro e sucesso quando aplicável. Estado nunca depende apenas de cor.
+
+## Proposta de adoção
+
+O sistema será aplicado somente após aprovação de uma direção visual. A migração começa pelo shell e componentes compartilhados, depois segue por operação, Field Service, validação/RTO e financeiro.

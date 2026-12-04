@@ -15,6 +15,13 @@ describe("despacho transacional de Field", () => {
     expect(migration).not.toContain("where route_id = route_id");
   });
 
+  it("mantém as sobrecargas públicas sem ambiguidade interna", () => {
+    const migration = readFileSync("supabase/migrations/20261204150000_fix_dispatch_rpc_overload_ambiguity.sql", "utf8");
+    expect(migration).toContain("dispatch_ticket_to_field_base");
+    expect(migration).toContain("rename to dispatch_ticket_to_field_base");
+    expect(migration).toContain("from public.dispatch_ticket_to_field_base(");
+  });
+
   it("expõe conflitos e referências inválidas como respostas operacionais", () => {
     const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
     const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
@@ -134,5 +141,28 @@ describe("despacho transacional de Field", () => {
     expect(domain).not.toContain("ok: false");
     expect(domain).toContain('messageStatus: "message_generation_failed"');
     expect(domain).toContain("technicianId: input.technicianId");
+  });
+
+  it("resolve a sobrecarga RPC sem ambiguidade e retorna IDs persistidos", () => {
+    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
+    expect(api).toContain("createTechnicianDispatch");
+    expect(domain).toContain('context.supabase.rpc("create_technician_dispatch"');
+    expect(domain).toContain("target_partner_whatsapp");
+    expect(domain).toContain("success: true");
+    expect(domain).toContain("persisted: true");
+    expect(domain).toContain("dispatchId: dispatch.service_order_id");
+    expect(domain).toContain("scheduleId: dispatch.route_stop_id");
+  });
+
+  it("expõe correlação e valida o mapeamento administrativo quando a persistência falha", () => {
+    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    expect(api).toContain("crypto.randomUUID()");
+    expect(api).toContain("X-Request-Id");
+    expect(api).toContain("phase");
+    expect(api).toContain("details");
+    const domain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
+    expect(domain).toContain('.from("field_service_technicians")');
+    expect(domain).toContain("mappingError");
   });
 });

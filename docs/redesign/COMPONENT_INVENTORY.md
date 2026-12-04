@@ -1,19 +1,26 @@
 # Inventário de componentes
 
-## Compartilhados
+## Fonte compartilhada OneIT
 
-`OneitButton`, `OneitConfirmation`, `OneitDataTable`, `OneitEmptyState`, `OneitErrorState`,
-`OneitLoadingState`, `OneitFilterBar`, `OneitKpiGrid`, `OneitPageHeader`, `OneitSection`,
-`OneitStatusBadge`, `OneitNavIcon` e `OneitMaskedInput`.
+`OneitButton`, `OneitConfirmation`, `OneitDataTable`, `OneitEmptyState`, `OneitErrorState`, `OneitLoadingState`, `OneitFilterBar`, `OneitKpiGrid`, `OneitMetricCard`, `OneitPageHeader`, `OneitSection`, `OneitStatusBadge`, `OneitNavIcon`, `OneitMaskedInput`, `OneitField`, `OneitInput`, `OneitSelect` e `OneitTextarea`.
 
-## Shell e Field Service
+## Shell
 
-Sidebars: `PortalSidebar`, `PortalSidebarV2`, `PortalSidebarLight`, `DemoSidebar`, `RequesterPortalSidebar`.
-Field Service: `PartnerCodeGate`, `SecurePartnerPage`, `PartnerExecution`, `PartnerExecutionFlow`,
-`ScheduledOrderManagement`, formulários de check-in, execução, conclusão, anexos e fila offline.
+- `PortalSidebar`
+- `PortalSidebarV2`
+- `PortalSidebarLight`
+- `DemoSidebar`
+- `RequesterPortalSidebar`
 
-## Riscos
+## Field Service
 
-- Três implementações de sidebar exigem convergência.
-- Classes locais Tailwind ainda aparecem em formulários e páginas demo.
-- A fonte de verdade recomendada é `src/components/oneit/index.ts` + `src/app/globals.css`.
+`PartnerCodeGate`, `SecurePartnerPage`, `PartnerExecution`, `PartnerExecutionFlow`, `ScheduledOrderManagement` e componentes de check-in, execução, conclusão, anexos, assinatura, fila e offline.
+
+## Achados
+
+- Três sidebars representam o mesmo conceito e exigem convergência gradual.
+- Tabelas e filtros operacionais ainda são reimplementados localmente.
+- Componentes de demo não devem contaminar o shell de produção.
+- A fonte de verdade deve ser `src/components/oneit/index.ts` + tokens semânticos em `globals.css`.
+
+Migrar somente após snapshot funcional, preservando props, callbacks, permissões e contratos de dados.

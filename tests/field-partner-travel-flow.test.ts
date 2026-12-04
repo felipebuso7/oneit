@@ -5,11 +5,11 @@ describe("deslocamento do técnico parceiro", () => {
   it("expõe a sequência aceite, deslocamento, chegada, execução e checkout", () => {
     const component = readFileSync("src/components/field-service/partner-execution-flow.tsx", "utf8");
     expect(component).toContain('"ACCEPT"');
-    expect(component).toContain("Aceitar visita");
+    expect(component).toContain("Aceitar o chamado");
     expect(component).toContain('"TRAVEL_STARTED"');
     expect(component).toContain("Iniciar deslocamento");
-    expect(component).toContain("Cheguei ao local");
-    expect(component).toContain("Fazer checkout e enviar OS");
+    expect(component).toContain("Realizar check-in de chegada");
+    expect(component).toContain("Fazer checkout e enviar para validação");
     expect(component).toContain("Etapa 1 de 5 · aceitar visita");
     expect(component).toContain("pelo menos 10 caracteres");
     expect(component).toContain('event === "SUBMIT" || event === "CHECK_OUT"');
