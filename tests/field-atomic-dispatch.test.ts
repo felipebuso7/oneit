@@ -41,12 +41,13 @@ describe("despacho transacional de Field", () => {
     expect(api).toContain("scheduleId: dispatch.route_stop_id");
   });
 
-  it("expõe correlação e a etapa real quando a persistência falha", () => {
+  it("expõe correlação e valida o mapeamento administrativo quando a persistência falha", () => {
     const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
     expect(api).toContain("crypto.randomUUID()");
     expect(api).toContain("X-Request-ID");
     expect(api).toContain("stage");
     expect(api).toContain("details");
-    expect(api).not.toContain('.from("field_service_technicians")');
+    expect(api).toContain('.from("field_service_technicians")');
+    expect(api).toContain("technicianMappingError");
   });
 });
