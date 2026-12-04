@@ -60,7 +60,13 @@ export async function POST(request: Request) {
   // remains restricted to its owner/admin workflow. An explicit inactive
   // mapping is still respected above.
 
-  const { data, error } = await supabase.rpc("dispatch_ticket_to_field", {
+  // Internal technicians must use the baseline seven-argument RPC. The
+  // partner overload is optional and is only valid when partner-specific
+  // data was supplied. Calling the nine-argument overload for every dispatch
+  // made ordinary technician assignment fail on production schemas that only
+  // expose the baseline function, while resend (which starts from an existing
+  // service order) continued to work.
+  const dispatchArgs = {
     target_ticket_id: value.ticketId,
     target_technician_id: value.technicianId,
     target_location_id: value.locationId,
@@ -68,9 +74,15 @@ export async function POST(request: Request) {
     target_planned_end_at: value.plannedEndAt,
     target_local_contact_name: value.localContactName ?? null,
     target_local_contact_phone: value.localContactPhone ?? null,
-    target_partner_whatsapp: value.partnerWhatsapp ?? null,
-    target_partner_order_number: value.partnerOrderNumber ?? null,
-  });
+  };
+  const partnerDispatch = Boolean(value.partnerWhatsapp?.trim() || value.partnerOrderNumber?.trim());
+  const { data, error } = partnerDispatch
+    ? await supabase.rpc("dispatch_ticket_to_field", {
+        ...dispatchArgs,
+        target_partner_whatsapp: value.partnerWhatsapp ?? null,
+        target_partner_order_number: value.partnerOrderNumber ?? null,
+      })
+    : await supabase.rpc("dispatch_ticket_to_field", dispatchArgs);
   const dispatch = Array.isArray(data) ? data[0] : null;
   if (error || !dispatch) {
     const message = error?.message ?? "";
@@ -81,5 +93,11 @@ export async function POST(request: Request) {
     if (message.includes("PARTNER_WHATSAPP_REQUIRED")) return reply(422, "PARTNER_WHATSAPP_REQUIRED");
     return reply(503, "DISPATCH_UNAVAILABLE");
   }
-  return Response.json({ dispatch }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  return Response.json({
+    success: true,
+    persisted: true,
+    dispatchId: dispatch.service_order_id,
+    scheduleId: dispatch.route_stop_id,
+    dispatch,
+  }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }

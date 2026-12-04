@@ -22,4 +22,14 @@ describe("despacho transacional de Field", () => {
     expect(api).toContain("DISPATCH_STATE_CONFLICT");
     expect(api).toContain("hasSameOrigin");
   });
+
+  it("usa a RPC base para técnicos internos e retorna IDs persistidos", () => {
+    const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
+    expect(api).toContain("const partnerDispatch = Boolean");
+    expect(api).toContain('supabase.rpc("dispatch_ticket_to_field", dispatchArgs)');
+    expect(api).toContain("success: true");
+    expect(api).toContain("persisted: true");
+    expect(api).toContain("dispatchId: dispatch.service_order_id");
+    expect(api).toContain("scheduleId: dispatch.route_stop_id");
+  });
 });
