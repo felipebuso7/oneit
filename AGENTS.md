@@ -152,3 +152,7 @@ substitui inspeção renderizada; bloqueios de origem, autenticação ou disposi
 - Cores devem seguir uma rampa neutra e um único acento funcional; cores semânticas só indicam estado.
 - Screenshots antes/depois, viewport, testes, bloqueios e decisão visual devem ser registrados em `docs/unslop/` antes de homologar.
 - A qualidade visual só pode ser classificada como homologada após inspeção renderizada em navegador real; build e typecheck isolados não são evidência suficiente.
+
+### Gate de homologação Enterprise
+
+Antes de promover uma transformação visual, registrar em `docs/redesign/` a matriz de rotas, evidências antes/depois, matriz de testes funcionais, acessibilidade e performance. O gate só pode ser marcado como aprovado quando o navegador real confirmar as resoluções suportadas e os estados carregando, vazio, erro, sucesso e foco. O script `npm run lint:visual` deve ser executado; achados não corrigidos devem permanecer explicitamente registrados como risco, nunca ocultados.
