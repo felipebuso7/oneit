@@ -15,6 +15,13 @@ describe("despacho transacional de Field", () => {
     expect(migration).not.toContain("where route_id = route_id");
   });
 
+  it("mantém as sobrecargas públicas sem ambiguidade interna", () => {
+    const migration = readFileSync("supabase/migrations/20261204150000_fix_dispatch_rpc_overload_ambiguity.sql", "utf8");
+    expect(migration).toContain("dispatch_ticket_to_field_base");
+    expect(migration).toContain("rename to dispatch_ticket_to_field_base");
+    expect(migration).toContain("from public.dispatch_ticket_to_field_base(");
+  });
+
   it("expõe conflitos e referências inválidas como respostas operacionais", () => {
     const api = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
     expect(api).toContain("SCHEDULE_CONFLICT");
