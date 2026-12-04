@@ -70,14 +70,17 @@ export async function POST(request: Request) {
     target_local_contact_phone: value.localContactPhone ?? null,
   };
   const partnerDispatch = Boolean(value.partnerWhatsapp?.trim() || value.partnerOrderNumber?.trim());
-  const { data, error } = partnerDispatch
-    ? await supabase.rpc("dispatch_ticket_to_field", {
-        ...dispatchArgs,
-        target_partner_whatsapp: value.partnerWhatsapp ?? null,
-        target_partner_order_number: value.partnerOrderNumber ?? null,
-      })
-    : await supabase.rpc("dispatch_ticket_to_field", dispatchArgs);
-  const dispatch = Array.isArray(data) ? data[0] : null;
+  // The production schema contains both the seven-argument baseline RPC and
+  // the nine-argument partner overload with defaults. PostgREST cannot
+  // disambiguate a seven-argument JSON call in that situation (PGRST203), so
+  // always pass the complete nine-argument signature explicitly. The partner
+  // function delegates to the baseline implementation for internal techs.
+  const { data, error } = await supabase.rpc("dispatch_ticket_to_field", {
+    ...dispatchArgs,
+    target_partner_whatsapp: partnerDispatch ? value.partnerWhatsapp ?? null : null,
+    target_partner_order_number: partnerDispatch ? value.partnerOrderNumber ?? null : null,
+  });
+  const dispatch = Array.isArray(data) ? data[0] : data && typeof data === "object" ? data : null;
   if (error || !dispatch) {
     const message = error?.message ?? "";
     if (message.includes("SCHEDULE_CONFLICT")) return reply(409, "SCHEDULE_CONFLICT", requestId, "rpc", { code: error?.code, message });
