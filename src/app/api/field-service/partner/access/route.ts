@@ -11,6 +11,19 @@ const schema = z.object({
 
 const reply = (status: number, code: string) => Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
 
+function canonicalAppOrigin(request: Request): string {
+  const configured = process.env.ONEIT_APP_URL?.trim();
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      return url.origin;
+    } catch {
+      // Fall back to the request origin if an invalid deployment value was supplied.
+    }
+  }
+  return new URL(request.url).origin;
+}
+
 /** Emite um único acesso temporário para a OS. A função do banco revoga o link anterior. */
 export async function POST(request: Request) {
   if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED");
@@ -40,11 +53,13 @@ export async function POST(request: Request) {
     if (message.includes("INVALID_ORDER_STATE")) return reply(409, "PARTNER_ACCESS_INVALID_ORDER_STATE");
     return reply(503, "PARTNER_ACCESS_UNAVAILABLE");
   }
+  const accessUrl = `${canonicalAppOrigin(request)}/field-service/partner/access#token=${encodeURIComponent(access.access_token)}&code=${encodeURIComponent(access.access_code)}`;
   return Response.json({
     access: {
       id: access.access_id,
       token: access.access_token,
       code: access.access_code,
+      accessUrl,
       validForMinutes: parsed.data.validForMinutes,
     },
   }, { status: 201, headers: { "Cache-Control": "no-store" } });

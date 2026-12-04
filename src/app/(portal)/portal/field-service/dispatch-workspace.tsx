@@ -139,9 +139,9 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       if (result.dispatch?.service_order_id) {
         try {
           const accessResponse = await fetch("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: result.dispatch.service_order_id, validForMinutes: 480 }) });
-          const accessPayload = await accessResponse.json().catch(() => ({})) as { access?: { token?: string; code?: string } };
+          const accessPayload = await accessResponse.json().catch(() => ({})) as { access?: { token?: string; code?: string; accessUrl?: string } };
           if (accessResponse.ok && accessPayload.access?.token && accessPayload.access.code) {
-            accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(accessPayload.access.token)}&code=${encodeURIComponent(accessPayload.access.code)}`;
+            accessUrl = accessPayload.access.accessUrl ?? `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(accessPayload.access.token)}&code=${encodeURIComponent(accessPayload.access.code)}`;
             accessCode = accessPayload.access.code;
           }
         } catch { /* O despacho já foi persistido; a geração do acesso pode ser refeita pelo gestor. */ }
@@ -203,9 +203,9 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     setResendingOrderId(order.id); setMessage("");
     try {
       const response = await fetch("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: order.id, validForMinutes: 480 }) });
-      const payload = await response.json().catch(() => ({})) as { access?: { token?: string; code?: string }; code?: string };
+      const payload = await response.json().catch(() => ({})) as { access?: { token?: string; code?: string; accessUrl?: string }; code?: string };
       if (!response.ok || !payload.access?.token || !payload.access.code) { setMessage("Não foi possível gerar um novo acesso seguro para esta OS. Atualize a fila e tente novamente."); return; }
-      const accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(payload.access.token)}&code=${encodeURIComponent(payload.access.code)}`;
+      const accessUrl = payload.access.accessUrl ?? `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(payload.access.token)}&code=${encodeURIComponent(payload.access.code)}`;
       if (!isShareableAccessLink(accessUrl)) { setMessage("O link seguro retornado não é válido para reenvio."); return; }
       const body = buildWhatsAppMessage({ technicianName: technician.full_name, ticketNumber: ticket.ticket_number, orderNumber: order.order_number, partnerOrderNumber: order.partner_order_number, requesterName: ticket.requester_contact_name, requesterPhone: ticket.requester_contact_phone, address: location ? `${location.name} · ${[location.street, location.street_number, location.complement, location.district, location.postal_code, location.city, location.state_code].filter(Boolean).join(", ")}` : null, scheduledAt: order.scheduled_at, description: ticket.title, accessUrl });
       const url = buildWhatsAppUrl(phone, body);
