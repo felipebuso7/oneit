@@ -24,7 +24,7 @@ export function FilterForm({ params, customers, technicians, locations, regions 
     if (!open) return;
     panelRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
-    const onPointerDown = (event: PointerEvent) => { if (panelRef.current && !panelRef.current.parentElement?.contains(event.target as Node)) close(); };
+    const onPointerDown = (event: PointerEvent) => { const target = event.target as Node; if (!panelRef.current?.contains(target) && !triggerRef.current?.contains(target)) close(); };
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("pointerdown", onPointerDown);
     return () => { document.removeEventListener("keydown", onKeyDown); document.removeEventListener("pointerdown", onPointerDown); };
