@@ -26,4 +26,13 @@ describe("dashboard operacional", () => {
     expect(metrics.kpis.closedTickets).toBe(0);
     expect(metrics.kpis.backlog).toBe(0);
   });
+
+  it("limita rankings a cinco linhas e exclui estados não operacionais", () => {
+    const tickets = Array.from({ length: 7 }, (_, index) => ({ id: String(index), organization_id: "org-1", location_id: `loc-${index}`, service_type_code: `SVC-${index}`, category_code: null, assigned_technician_id: null, operational_status: "IN_PROGRESS", administrative_status: "OPEN", opened_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" }));
+    tickets.push({ id: "cancelled", organization_id: "org-1", location_id: "loc-cancelled", service_type_code: "CANCELLED-SERVICE", category_code: null, assigned_technician_id: null, operational_status: "CANCELLED", administrative_status: "CLOSED", opened_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" });
+    const metrics = operationalDashboardMetrics({ tickets, locations: tickets.map((ticket) => ({ id: ticket.location_id, name: ticket.location_id, region_id: null })), regions: [], technicians: [], materials: [], travel: [], closedEvents: [], fromMs: null, toMs: null });
+    expect(metrics.charts.topServices).toHaveLength(5);
+    expect(metrics.metadata.rankingTotals.topServices).toBe(7);
+    expect(metrics.charts.topServices.some((row) => row.label === "CANCELLED-SERVICE")).toBe(false);
+  });
 });

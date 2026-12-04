@@ -20,7 +20,7 @@ export type ClosedEvent = { ticket_id: string; created_at: string };
 
 type Rank = { label: string; value: number; detail?: string };
 
-function ranked(values: Map<string, number>, limit = 8): Rank[] {
+function ranked(values: Map<string, number>, limit = 5): Rank[] {
   return [...values.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([label, value]) => ({ label, value }));
 }
 
@@ -43,15 +43,15 @@ export function operationalDashboardMetrics(input: {
     const time = Date.parse(value);
     return (input.fromMs === null || time >= input.fromMs) && (input.toMs === null || time <= input.toMs);
   };
-  const excludedFromClosure = new Set(["CANCELLED", "DUPLICATE", "INVALID"]);
-  const closedTicketIds = new Set(input.closedEvents.filter((event) => inPeriod(event.created_at) && !excludedFromClosure.has(ticketById.get(event.ticket_id)?.operational_status ?? "")).map((event) => event.ticket_id));
+  const excludedStatuses = new Set(["CANCELLED", "DUPLICATE", "INVALID"]);
+  const closedTicketIds = new Set(input.closedEvents.filter((event) => inPeriod(event.created_at) && !excludedStatuses.has(ticketById.get(event.ticket_id)?.operational_status ?? "")).map((event) => event.ticket_id));
   const closedTickets = input.tickets.filter((ticket) => closedTicketIds.has(ticket.id));
   const activeTickets = input.tickets.filter((ticket) => ticket.administrative_status !== "CLOSED" && !["CANCELLED", "DUPLICATE", "INVALID", "OUT_OF_SCOPE", "TECHNICALLY_COMPLETED"].includes(ticket.operational_status));
   const poleCounts = new Map<string, number>();
   const regionCounts = new Map<string, number>();
   const serviceCounts = new Map<string, number>();
   const technicianCounts = new Map<string, number>();
-  for (const ticket of input.tickets.filter((item) => inPeriod(item.opened_at))) {
+  for (const ticket of input.tickets.filter((item) => inPeriod(item.opened_at) && !excludedStatuses.has(item.operational_status))) {
     const location = locationById.get(ticket.location_id);
     const pole = location?.name?.trim() || "Polo não informado";
     poleCounts.set(pole, (poleCounts.get(pole) ?? 0) + 1);
@@ -73,6 +73,6 @@ export function operationalDashboardMetrics(input: {
   return {
     kpis: { closedTickets: closedTickets.length, backlog: activeTickets.length, unproductiveVisits: null as number | null, averageKm, averageKmCount: travel.length },
     charts: { topPoles: ranked(poleCounts), topRegions: ranked(regionCounts), topServices: ranked(serviceCounts), topMaterials: ranked(materialCounts), closedByTechnician: ranked(technicianCounts) },
-    metadata: { recordsConsidered: input.tickets.length, closedRecordsConsidered: closedTickets.length },
+    metadata: { recordsConsidered: input.tickets.length, closedRecordsConsidered: closedTickets.length, rankingTotals: { topPoles: poleCounts.size, topRegions: regionCounts.size, topServices: serviceCounts.size, topMaterials: materialCounts.size, closedByTechnician: technicianCounts.size } },
   };
 }
