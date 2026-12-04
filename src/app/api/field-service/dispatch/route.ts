@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { createTechnicianDispatch } from "@/domain/field-service/technician-dispatch";
 import { createClient } from "@/lib/supabase/server";
 import { readLimitedBody } from "@/lib/http/limited-body";
 import { hasSameOrigin } from "@/lib/http/same-origin";
@@ -14,79 +13,91 @@ const schema = z.object({
   localContactPhone: z.string().trim().max(40).optional(),
   partnerWhatsapp: z.string().trim().max(40).nullable().optional(),
   partnerOrderNumber: z.string().max(120).nullable().optional(),
-  // Correlation supplied by the client for diagnostics. The server-generated
-  // requestId remains authoritative and is returned in every response.
-  requestId: z.string().uuid().optional(),
-  // Cached clients used `whatsapp`; normalize it at the boundary.
-  deliveryMode: z.preprocess((value) => value === "whatsapp" ? "automatic" : value, z.enum(["automatic", "manual"])).default("automatic"),
-  idempotencyKey: z.string().trim().min(16).max(120).optional(),
 });
 
-const reply = (status: number, payload: Record<string, unknown>, requestId: string) => {
-  const code = typeof payload.code === "string" ? payload.code : "DISPATCH_INTERNAL_ERROR";
-  const phase = typeof payload.phase === "string" ? payload.phase : "request";
-  return Response.json({
-    success: false,
-    requestId,
-    ...payload,
-    message: typeof payload.message === "string" ? payload.message : code,
-    details: payload.details ?? { phase, diagnosticCode: payload.diagnosticCode ?? null },
-  }, { status, headers: { "Cache-Control": "no-store", "X-Request-Id": requestId } });
-};
+const reply = (status: number, code: string) => Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
 
 export async function POST(request: Request) {
-  const requestId = crypto.randomUUID();
-  try {
-    if (!hasSameOrigin(request)) return reply(403, { code: "ORIGIN_REJECTED", phase: "request_validation", persisted: false }, requestId);
-    if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, { code: "JSON_REQUIRED", phase: "request_validation", persisted: false }, requestId);
+  if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED");
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED");
+  const raw = await readLimitedBody(request, 8 * 1024);
+  if (raw === null) return reply(413, "PAYLOAD_TOO_LARGE");
+  let input: unknown;
+  try { input = JSON.parse(raw); } catch { return reply(400, "INVALID_JSON"); }
+  const parsed = schema.safeParse(input);
+  if (!parsed.success || new Date(parsed.data.plannedEndAt) <= new Date(parsed.data.plannedStartAt)) return reply(400, "INVALID_DISPATCH");
 
-    const raw = await readLimitedBody(request, 8 * 1024);
-    if (raw === null) return reply(413, { code: "PAYLOAD_TOO_LARGE", phase: "request_validation", persisted: false }, requestId);
-    let input: unknown;
-    try {
-      input = JSON.parse(raw);
-    } catch {
-      return reply(400, { code: "INVALID_JSON", phase: "request_validation", persisted: false }, requestId);
-    }
-    const parsed = schema.safeParse(input);
-    if (!parsed.success) {
-      return reply(400, {
-        code: "INVALID_DISPATCH",
-        phase: "input_validation",
-        persisted: false,
-        details: { issues: parsed.error.issues.map((issue) => ({ path: issue.path, code: issue.code, message: issue.message })) },
-      }, requestId);
-    }
-    if (new Date(parsed.data.plannedEndAt) <= new Date(parsed.data.plannedStartAt)) {
-      return reply(400, { code: "INVALID_DISPATCH_WINDOW", phase: "input_validation", persisted: false, details: { field: "plannedEndAt", reason: "must_be_after_plannedStartAt" } }, requestId);
-    }
+  const supabase = await createClient();
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError || !auth.user) return reply(401, "AUTH_REQUIRED");
+  const value = parsed.data;
+  const { data: ticketReference, error: ticketReferenceError } = await supabase
+    .from("tickets")
+    .select("organization_id")
+    .eq("id", value.ticketId)
+    .maybeSingle();
+  if (ticketReferenceError || !ticketReference) return reply(409, "DISPATCH_STATE_CONFLICT");
 
-    const supabase = await createClient();
-    const { data: auth, error: authError } = await supabase.auth.getUser();
-    if (authError || !auth.user) return reply(401, { code: "AUTH_REQUIRED", phase: "authentication", persisted: false }, requestId);
+  const { data: operationalTechnician, error: operationalTechnicianError } = await supabase
+    .from("technicians")
+    .select("id, organization_id, full_name, email, phone, employment_type, active, status")
+    .eq("id", value.technicianId)
+    .eq("organization_id", ticketReference.organization_id)
+    .maybeSingle();
+  if (operationalTechnicianError || !operationalTechnician || !operationalTechnician.active || ["OFFLINE", "UNAVAILABLE", "VACATION"].includes(operationalTechnician.status)) return reply(422, "DISPATCH_REFERENCE_INVALID");
 
-    const outcome = await createTechnicianDispatch(parsed.data, {
-      supabase,
-      origin: new URL(request.url).origin,
-      actorId: auth.user.id,
-      requestId,
-      clientRequestId: parsed.data.requestId,
-    });
-    if (!outcome.success) {
-      const { httpStatus, ...payload } = outcome;
-      return reply(httpStatus, payload, requestId);
-    }
-    return Response.json(outcome, {
-      status: outcome.alreadyPersisted ? 200 : 201,
-      headers: { "Cache-Control": "no-store", "X-Request-Id": requestId },
-    });
-  } catch (error) {
-    console.error("[field-service/dispatch-v2] unhandled request failure", {
-      requestId,
-      code: error instanceof Error ? error.name : "UNKNOWN_ERROR",
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined,
-    });
-    return reply(500, { code: "DISPATCH_INTERNAL_ERROR", phase: "unhandled", persisted: false, details: { phase: "unhandled" } }, requestId);
+  const { data: technicianMapping, error: technicianMappingError } = await supabase
+    .from("field_service_technicians")
+    .select("id, active")
+    .eq("organization_id", ticketReference.organization_id)
+    .eq("operational_technician_id", value.technicianId)
+    .maybeSingle();
+  if (technicianMappingError) return reply(503, "DISPATCH_UNAVAILABLE");
+  if (technicianMapping && !technicianMapping.active) return reply(422, "DISPATCH_REFERENCE_INVALID");
+  // A missing mapping is a legacy-data condition, not a reason to block a
+  // dispatcher. The authenticated dispatcher is allowed to execute the
+  // atomic dispatch RPC, while creation/repair of the administrative mapping
+  // remains restricted to its owner/admin workflow. An explicit inactive
+  // mapping is still respected above.
+
+  // Internal technicians must use the baseline seven-argument RPC. The
+  // partner overload is optional and is only valid when partner-specific
+  // data was supplied. Calling the nine-argument overload for every dispatch
+  // made ordinary technician assignment fail on production schemas that only
+  // expose the baseline function, while resend (which starts from an existing
+  // service order) continued to work.
+  const dispatchArgs = {
+    target_ticket_id: value.ticketId,
+    target_technician_id: value.technicianId,
+    target_location_id: value.locationId,
+    target_planned_start_at: value.plannedStartAt,
+    target_planned_end_at: value.plannedEndAt,
+    target_local_contact_name: value.localContactName ?? null,
+    target_local_contact_phone: value.localContactPhone ?? null,
+  };
+  const partnerDispatch = Boolean(value.partnerWhatsapp?.trim() || value.partnerOrderNumber?.trim());
+  const { data, error } = partnerDispatch
+    ? await supabase.rpc("dispatch_ticket_to_field", {
+        ...dispatchArgs,
+        target_partner_whatsapp: value.partnerWhatsapp ?? null,
+        target_partner_order_number: value.partnerOrderNumber ?? null,
+      })
+    : await supabase.rpc("dispatch_ticket_to_field", dispatchArgs);
+  const dispatch = Array.isArray(data) ? data[0] : null;
+  if (error || !dispatch) {
+    const message = error?.message ?? "";
+    if (message.includes("SCHEDULE_CONFLICT")) return reply(409, "SCHEDULE_CONFLICT");
+    if (message.includes("ORDER_ALREADY_EXISTS") || message.includes("INVALID_TICKET_STATE")) return reply(409, "DISPATCH_STATE_CONFLICT");
+    if (message.includes("NOT_AUTHORIZED")) return reply(403, "DISPATCH_NOT_AUTHORIZED");
+    if (message.includes("INVALID_TECHNICIAN") || message.includes("INVALID_LOCATION") || message.includes("INVALID_WINDOW")) return reply(422, "DISPATCH_REFERENCE_INVALID");
+    if (message.includes("PARTNER_WHATSAPP_REQUIRED")) return reply(422, "PARTNER_WHATSAPP_REQUIRED");
+    return reply(503, "DISPATCH_UNAVAILABLE");
   }
+  return Response.json({
+    success: true,
+    persisted: true,
+    dispatchId: dispatch.service_order_id,
+    scheduleId: dispatch.route_stop_id,
+    dispatch,
+  }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }

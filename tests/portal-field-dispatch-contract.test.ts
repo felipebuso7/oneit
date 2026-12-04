@@ -10,7 +10,6 @@ const securePartner = readFileSync("src/components/field-service/secure-partner-
 const dispatchApi = readFileSync("src/app/api/field-service/dispatch/route.ts", "utf8");
 const portalHome = readFileSync("src/app/(portal)/portal/page.tsx", "utf8");
 const fieldAgenda = readFileSync("src/app/(portal)/portal/field/page.tsx", "utf8");
-const dispatchDomain = readFileSync("src/domain/field-service/technician-dispatch.ts", "utf8");
 
 describe("despacho do portal", () => {
   it("exibe feedback de despacho e prepara WhatsApp com o contato do técnico", () => {
@@ -48,10 +47,11 @@ describe("despacho do portal", () => {
     expect(securePartner).toContain("/api/field-service/partner/context");
     expect(securePartner).toContain("sessionStorage");
     expect(securePartner).toContain("PartnerExecutionFlow");
-    expect(dispatchApi).toContain("createTechnicianDispatch");
-    expect(dispatchDomain).toContain("field_service_technicians");
-    expect(dispatchDomain).toContain("select(\"id,active,technician_type\")");
-    expect(dispatchDomain).toContain("!mapping.active");
-    expect(dispatchDomain).not.toContain("mappingInsertError");
+    expect(dispatchApi).toContain("operationalTechnician");
+    expect(dispatchApi).toContain("field_service_technicians");
+    expect(dispatchApi).toContain("select(\"id, active\")");
+    expect(dispatchApi).toContain("!technicianMapping.active");
+    expect(dispatchApi).toContain("A missing mapping is a legacy-data condition");
+    expect(dispatchApi).not.toContain("mappingInsertError");
   });
 });
