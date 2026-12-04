@@ -1,5 +1,6 @@
 export type OperationalTicket = {
   id: string;
+  organization_id: string;
   location_id: string;
   service_type_code: string | null;
   category_code: string | null;

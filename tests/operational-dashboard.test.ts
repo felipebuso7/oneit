@@ -5,8 +5,8 @@ describe("dashboard operacional", () => {
   it("agrupa solicitações por polo, região, serviço e técnico usando dados persistidos", () => {
     const metrics = operationalDashboardMetrics({
       tickets: [
-        { id: "1", location_id: "loc-1", service_type_code: "REDE", category_code: null, assigned_technician_id: "tech-1", operational_status: "TECHNICALLY_COMPLETED", administrative_status: "CLOSED", opened_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-02T10:00:00Z" },
-        { id: "2", location_id: "loc-1", service_type_code: "REDE", category_code: null, assigned_technician_id: "tech-1", operational_status: "IN_PROGRESS", administrative_status: "AWAITING_REVIEW", opened_at: "2026-12-02T10:00:00Z", updated_at: "2026-12-02T10:00:00Z" },
+        { id: "1", organization_id: "org-1", location_id: "loc-1", service_type_code: "REDE", category_code: null, assigned_technician_id: "tech-1", operational_status: "TECHNICALLY_COMPLETED", administrative_status: "CLOSED", opened_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-02T10:00:00Z" },
+        { id: "2", organization_id: "org-1", location_id: "loc-1", service_type_code: "REDE", category_code: null, assigned_technician_id: "tech-1", operational_status: "IN_PROGRESS", administrative_status: "AWAITING_REVIEW", opened_at: "2026-12-02T10:00:00Z", updated_at: "2026-12-02T10:00:00Z" },
       ],
       locations: [{ id: "loc-1", name: "Polo Central", region_id: "reg-1" }], regions: [{ id: "reg-1", name: "Grande São Paulo" }], technicians: [{ id: "tech-1", full_name: "Eder Ponciano" }], materials: [{ ticket_id: "1", material_name: "Cabo CAT6", quantity: 3 }], travel: [{ ticket_id: "1", one_way_km: 5.3, total_km: 10.6 }], closedEvents: [{ ticket_id: "1", created_at: "2026-12-02T11:00:00Z" }], fromMs: Date.parse("2026-12-01T00:00:00Z"), toMs: Date.parse("2026-12-31T23:59:59Z"),
     });

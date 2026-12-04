@@ -33,20 +33,47 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   if (roleError) throw new Error("Não foi possível validar a permissão do painel.");
   const organizationIds = [...new Set((roles ?? []).map((role) => role.organization_id))];
   if (!organizationIds.length) return <section className="p-8"><h1 className="text-2xl font-semibold">Dashboard</h1><p className="mt-3 text-slate-600">Seu perfil não possui acesso ao dashboard operacional.</p></section>;
-  const [ticketResult, locationsResult, regionsResult, techniciansResult, customersResult] = await Promise.all([
-    supabase.from("tickets").select("id,location_id,customer_id,service_type_code,category_code,assigned_technician_id,operational_status,administrative_status,opened_at,updated_at").in("organization_id", organizationIds).order("updated_at", { ascending: false }).limit(2000),
+  const [ticketResult, locationsResult, regionsResult, techniciansResult, customersResult, accessResult, locationScopeResult] = await Promise.all([
+    supabase.from("tickets").select("id,organization_id,location_id,customer_id,service_type_code,category_code,assigned_technician_id,operational_status,administrative_status,opened_at,updated_at").in("organization_id", organizationIds).order("updated_at", { ascending: false }).limit(2000),
     supabase.from("customer_locations").select("id,name,region_id").in("organization_id", organizationIds).eq("active", true).order("name"),
     supabase.from("regions").select("id,name").in("organization_id", organizationIds).eq("active", true).order("name"),
-    supabase.from("technicians").select("id,full_name").in("organization_id", organizationIds).eq("active", true).order("full_name"),
+    supabase.from("technicians").select("id,full_name,user_id,organization_id").in("organization_id", organizationIds).eq("active", true).order("full_name"),
     supabase.from("customers").select("id,name").in("organization_id", organizationIds).eq("active", true).order("name"),
+    supabase.from("user_module_access").select("organization_id,module_key,enabled,visibility_scope").eq("user_id", user.id).in("organization_id", organizationIds).in("module_key", ["OPERATION", "FIELD_SERVICE"]),
+    supabase.from("user_location_access_scopes").select("organization_id,location_id").eq("user_id", user.id).in("organization_id", organizationIds),
   ]);
-  if (ticketResult.error || locationsResult.error || regionsResult.error || techniciansResult.error || customersResult.error) throw new Error("Não foi possível carregar os dados do dashboard.");
+  if (ticketResult.error || locationsResult.error || regionsResult.error || techniciansResult.error || customersResult.error || accessResult.error || locationScopeResult.error) throw new Error("Não foi possível carregar os dados do dashboard.");
   const { data: tickets } = ticketResult;
   const { data: locations } = locationsResult;
   const { data: regions } = regionsResult;
   const { data: technicians } = techniciansResult;
   const { data: customers } = customersResult;
-  const ticketRows = (tickets ?? []) as Array<OperationalTicket & { customer_id: string }>;
+  const accessByOrganization = new Map<string, { enabled: boolean; scope: string; module: string }>();
+  for (const access of accessResult.data ?? []) {
+    if (!access.enabled) continue;
+    const current = accessByOrganization.get(access.organization_id);
+    const restrictive = access.visibility_scope !== "ALL_LOCATIONS";
+    if (!current || (restrictive && current.scope === "ALL_LOCATIONS") || access.module_key === "FIELD_SERVICE") {
+      accessByOrganization.set(access.organization_id, { enabled: true, scope: access.visibility_scope, module: access.module_key });
+    }
+  }
+  const scopedLocations = new Map<string, Set<string>>();
+  for (const scope of locationScopeResult.data ?? []) {
+    const locations = scopedLocations.get(scope.organization_id) ?? new Set<string>();
+    locations.add(scope.location_id);
+    scopedLocations.set(scope.organization_id, locations);
+  }
+  const technicianRows = (technicians ?? []) as Array<{ id: string; full_name: string; user_id: string | null; organization_id: string }>;
+  const ownTechnicianIds = new Set(technicianRows.filter((item) => item.user_id === user.id).map((item) => item.id));
+  const ticketRows = ((tickets ?? []) as Array<OperationalTicket & { organization_id: string; customer_id: string }>).filter((ticket) => {
+    const access = accessByOrganization.get(ticket.organization_id);
+    if (!access || access.scope === "ALL_LOCATIONS") return true;
+    if (access.scope === "SELECTED_LOCATIONS") return scopedLocations.get(ticket.organization_id)?.has(ticket.location_id) ?? false;
+    if (access.scope === "OWN_ASSIGNMENTS") return ticket.assigned_technician_id !== null && ownTechnicianIds.has(ticket.assigned_technician_id);
+    // OWN_LEVEL has no persisted hierarchy relation in the current schema.
+    // Fail closed rather than broadening access accidentally.
+    return false;
+  });
   const ticketIds = ticketRows.map((item) => item.id);
   const [historyResult, materialsResult, ordersResult] = await Promise.all([
     ticketIds.length ? supabase.from("ticket_status_history").select("ticket_id,created_at").in("ticket_id", ticketIds).eq("dimension", "ADMINISTRATIVE").eq("next_status", "CLOSED") : Promise.resolve({ data: [], error: null }),
