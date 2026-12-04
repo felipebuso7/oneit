@@ -274,6 +274,21 @@ body {
 .oneit-portal-shell { background: var(--ds-canvas); color: var(--ds-content-primary); }
 .oneit-portal-content { background: var(--ds-canvas); }
 [data-oneit-sidebar] { border-color: var(--ds-border-subtle); background: var(--ds-surface); color: var(--ds-content-primary); box-shadow: 0 1px 2px rgb(15 35 48 / 0.04); }
+[data-oneit-portal-content] :is(input, select, textarea) {
+  border-color: var(--ds-border-subtle);
+  border-radius: var(--oneit-radius-control);
+  background: var(--ds-surface);
+  color: var(--ds-content-primary);
+}
+[data-oneit-portal-content] :is(input, select, textarea):focus-visible {
+  border-color: var(--ds-action-strong);
+  box-shadow: var(--ds-focus);
+  outline: none;
+}
+[data-oneit-portal-content] :is(input, select, textarea)::placeholder { color: var(--ds-content-muted); }
+[data-oneit-portal-content] table thead { background: var(--ds-raised); color: var(--ds-content-secondary); }
+[data-oneit-portal-content] table tbody tr { border-color: var(--ds-border-subtle); }
+[data-oneit-portal-content] :is(article, section, form)[class*="bg-white"] { border-color: var(--ds-border-subtle); }
 .oneit-panel { border: 1px solid var(--oneit-border-subtle); border-radius: var(--oneit-radius-panel); background: var(--oneit-surface); box-shadow: var(--oneit-shadow-panel); }
 .oneit-meta { color: var(--oneit-text-muted); font-size: var(--oneit-text-sm); }
 .oneit-numeric { font-variant-numeric: tabular-nums; }
