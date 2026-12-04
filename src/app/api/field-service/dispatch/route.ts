@@ -54,6 +54,19 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (operationalTechnicianError || !operationalTechnician || !operationalTechnician.active || ["OFFLINE", "UNAVAILABLE", "VACATION"].includes(operationalTechnician.status)) return reply(422, "DISPATCH_REFERENCE_INVALID", requestId, "technician_lookup", operationalTechnicianError ? { code: operationalTechnicianError.code, message: operationalTechnicianError.message } : undefined);
 
+  // Administrative mapping is authoritative when present. A missing mapping is a legacy-data condition,
+  // so legacy operational
+  // technicians may still be dispatched without a mapping, but an explicit
+  // inactive mapping must never be bypassed.
+  const { data: technicianMapping, error: technicianMappingError } = await supabase
+    .from("field_service_technicians")
+    .select("id, active")
+    .eq("organization_id", ticketReference.organization_id)
+    .eq("operational_technician_id", value.technicianId)
+    .maybeSingle();
+  if (technicianMappingError) return reply(503, "DISPATCH_UNAVAILABLE", requestId, "technician_mapping", { code: technicianMappingError.code, message: technicianMappingError.message });
+  if (technicianMapping && !technicianMapping.active) return reply(422, "DISPATCH_REFERENCE_INVALID", requestId, "technician_mapping");
+
   // Internal technicians must use the baseline seven-argument RPC. The
   // partner overload is optional and is only valid when partner-specific
   // data was supplied. Calling the nine-argument overload for every dispatch
