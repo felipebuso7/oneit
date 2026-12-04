@@ -15,28 +15,36 @@ const schema = z.object({
   partnerOrderNumber: z.string().max(120).nullable().optional(),
 });
 
-const reply = (status: number, code: string) => Response.json({ code }, { status, headers: { "Cache-Control": "no-store" } });
+const reply = (status: number, code: string, requestId: string, stage: string, details?: Record<string, unknown>) => Response.json({
+  success: false,
+  code,
+  requestId,
+  stage,
+  message: code,
+  ...(details ? { details } : {}),
+}, { status, headers: { "Cache-Control": "no-store", "X-Request-ID": requestId } });
 
 export async function POST(request: Request) {
-  if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED");
-  if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED");
+  const requestId = request.headers.get("x-request-id") || crypto.randomUUID();
+  if (!hasSameOrigin(request)) return reply(403, "ORIGIN_REJECTED", requestId, "origin");
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, "JSON_REQUIRED", requestId, "content_type");
   const raw = await readLimitedBody(request, 8 * 1024);
-  if (raw === null) return reply(413, "PAYLOAD_TOO_LARGE");
+  if (raw === null) return reply(413, "PAYLOAD_TOO_LARGE", requestId, "body");
   let input: unknown;
-  try { input = JSON.parse(raw); } catch { return reply(400, "INVALID_JSON"); }
+  try { input = JSON.parse(raw); } catch { return reply(400, "INVALID_JSON", requestId, "body"); }
   const parsed = schema.safeParse(input);
-  if (!parsed.success || new Date(parsed.data.plannedEndAt) <= new Date(parsed.data.plannedStartAt)) return reply(400, "INVALID_DISPATCH");
+  if (!parsed.success || new Date(parsed.data.plannedEndAt) <= new Date(parsed.data.plannedStartAt)) return reply(400, "INVALID_DISPATCH", requestId, "validation");
 
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getUser();
-  if (authError || !auth.user) return reply(401, "AUTH_REQUIRED");
+  if (authError || !auth.user) return reply(401, "AUTH_REQUIRED", requestId, "authentication", authError ? { code: authError.code, message: authError.message } : undefined);
   const value = parsed.data;
   const { data: ticketReference, error: ticketReferenceError } = await supabase
     .from("tickets")
     .select("organization_id")
     .eq("id", value.ticketId)
     .maybeSingle();
-  if (ticketReferenceError || !ticketReference) return reply(409, "DISPATCH_STATE_CONFLICT");
+  if (ticketReferenceError || !ticketReference) return reply(ticketReferenceError ? 503 : 409, ticketReferenceError ? "TICKET_LOOKUP_FAILED" : "DISPATCH_STATE_CONFLICT", requestId, "ticket_lookup", ticketReferenceError ? { code: ticketReferenceError.code, message: ticketReferenceError.message } : undefined);
 
   const { data: operationalTechnician, error: operationalTechnicianError } = await supabase
     .from("technicians")
@@ -44,21 +52,7 @@ export async function POST(request: Request) {
     .eq("id", value.technicianId)
     .eq("organization_id", ticketReference.organization_id)
     .maybeSingle();
-  if (operationalTechnicianError || !operationalTechnician || !operationalTechnician.active || ["OFFLINE", "UNAVAILABLE", "VACATION"].includes(operationalTechnician.status)) return reply(422, "DISPATCH_REFERENCE_INVALID");
-
-  const { data: technicianMapping, error: technicianMappingError } = await supabase
-    .from("field_service_technicians")
-    .select("id, active")
-    .eq("organization_id", ticketReference.organization_id)
-    .eq("operational_technician_id", value.technicianId)
-    .maybeSingle();
-  if (technicianMappingError) return reply(503, "DISPATCH_UNAVAILABLE");
-  if (technicianMapping && !technicianMapping.active) return reply(422, "DISPATCH_REFERENCE_INVALID");
-  // A missing mapping is a legacy-data condition, not a reason to block a
-  // dispatcher. The authenticated dispatcher is allowed to execute the
-  // atomic dispatch RPC, while creation/repair of the administrative mapping
-  // remains restricted to its owner/admin workflow. An explicit inactive
-  // mapping is still respected above.
+  if (operationalTechnicianError || !operationalTechnician || !operationalTechnician.active || ["OFFLINE", "UNAVAILABLE", "VACATION"].includes(operationalTechnician.status)) return reply(422, "DISPATCH_REFERENCE_INVALID", requestId, "technician_lookup", operationalTechnicianError ? { code: operationalTechnicianError.code, message: operationalTechnicianError.message } : undefined);
 
   // Internal technicians must use the baseline seven-argument RPC. The
   // partner overload is optional and is only valid when partner-specific
@@ -86,16 +80,17 @@ export async function POST(request: Request) {
   const dispatch = Array.isArray(data) ? data[0] : null;
   if (error || !dispatch) {
     const message = error?.message ?? "";
-    if (message.includes("SCHEDULE_CONFLICT")) return reply(409, "SCHEDULE_CONFLICT");
-    if (message.includes("ORDER_ALREADY_EXISTS") || message.includes("INVALID_TICKET_STATE")) return reply(409, "DISPATCH_STATE_CONFLICT");
-    if (message.includes("NOT_AUTHORIZED")) return reply(403, "DISPATCH_NOT_AUTHORIZED");
-    if (message.includes("INVALID_TECHNICIAN") || message.includes("INVALID_LOCATION") || message.includes("INVALID_WINDOW")) return reply(422, "DISPATCH_REFERENCE_INVALID");
-    if (message.includes("PARTNER_WHATSAPP_REQUIRED")) return reply(422, "PARTNER_WHATSAPP_REQUIRED");
-    return reply(503, "DISPATCH_UNAVAILABLE");
+    if (message.includes("SCHEDULE_CONFLICT")) return reply(409, "SCHEDULE_CONFLICT", requestId, "rpc", { code: error?.code, message });
+    if (message.includes("ORDER_ALREADY_EXISTS") || message.includes("INVALID_TICKET_STATE")) return reply(409, "DISPATCH_STATE_CONFLICT", requestId, "rpc", { code: error?.code, message });
+    if (message.includes("NOT_AUTHORIZED")) return reply(403, "DISPATCH_NOT_AUTHORIZED", requestId, "rpc", { code: error?.code, message });
+    if (message.includes("INVALID_TECHNICIAN") || message.includes("INVALID_LOCATION") || message.includes("INVALID_WINDOW")) return reply(422, "DISPATCH_REFERENCE_INVALID", requestId, "rpc", { code: error?.code, message });
+    if (message.includes("PARTNER_WHATSAPP_REQUIRED")) return reply(422, "PARTNER_WHATSAPP_REQUIRED", requestId, "rpc", { code: error?.code, message });
+    return reply(503, "DISPATCH_UNAVAILABLE", requestId, "rpc", { code: error?.code, message: message || "RPC returned no dispatch row" });
   }
   return Response.json({
     success: true,
     persisted: true,
+    requestId,
     dispatchId: dispatch.service_order_id,
     scheduleId: dispatch.route_stop_id,
     dispatch,

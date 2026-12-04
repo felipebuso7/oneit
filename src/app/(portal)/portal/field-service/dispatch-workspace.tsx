@@ -17,6 +17,7 @@ type LocationContact = { id: string; location_id: string; name: string; phone: s
 type Review = { id: string; organization_id: string; service_order_id: string; status: string };
 type Props = { tickets: Ticket[]; orders: Order[]; technicians: Technician[]; locations: Location[]; locationContacts: LocationContact[]; pendingReviews: Review[]; unlinkedTechnicians: number; unavailableTechnicians: number; initialTicketId?: string };
 type DispatchSummary = { ticket: Ticket; technician: Technician; location: Location | undefined; contact: LocationContact | undefined; date: string; shift: string; accessUrl: string | null; accessCode: string | null };
+type DispatchDiagnostic = { phase: string; status?: number; code?: string; requestId?: string; dispatchId?: string; scheduleId?: string; persisted: boolean; error?: string };
 
 const dispatchable = new Set(["NEW", "TRIAGE", "AWAITING_SCHEDULING", "SCHEDULED", "ASSIGNED"]);
 const activeStatuses = new Set(["DISPATCHED", "TRAVELING", "CHECKED_IN", "IN_SERVICE"]);
@@ -45,6 +46,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const [partnerOrderNumber, setPartnerOrderNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [dispatchDiagnostic, setDispatchDiagnostic] = useState<DispatchDiagnostic | null>(null);
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
   const [lastDispatch, setLastDispatch] = useState<DispatchSummary | null>(null);
   const [resendingOrderId, setResendingOrderId] = useState<string | null>(null);
@@ -80,6 +82,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     setPartnerWhatsapp("");
     setPartnerOrderNumber("");
     setMessage("");
+    setDispatchDiagnostic(null);
     setWhatsappUrl(null);
   }
 
@@ -103,9 +106,11 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     }
     setSubmitting(true);
     setMessage("");
+    const requestId = crypto.randomUUID();
+    setDispatchDiagnostic({ phase: "persisting", requestId, persisted: false });
     try {
       const response = await fetch("/api/field-service/dispatch", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", "X-Request-ID": requestId },
         body: JSON.stringify({
           ticketId: selected.id,
           technicianId,
@@ -118,12 +123,13 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           partnerOrderNumber: selectedTechnician.is_partner ? partnerOrderNumber : null,
         }),
       });
+      const result = await response.json().catch(() => ({})) as { success?: boolean; persisted?: boolean; code?: string; message?: string; stage?: string; requestId?: string; dispatchId?: string; scheduleId?: string; details?: unknown; dispatch?: { service_order_id?: string; route_stop_id?: string; order_number?: string } };
       if (!response.ok) {
-        const result = await response.json() as { code?: string };
+        setDispatchDiagnostic({ phase: result.stage ?? "persisting", status: response.status, code: result.code, requestId: result.requestId ?? requestId, persisted: false, error: result.details && typeof result.details === "object" ? JSON.stringify(result.details) : result.message });
         setMessage(dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}). Atualize a fila e tente novamente.`);
         return;
       }
-      const result = await response.json() as { dispatch?: { service_order_id?: string; order_number?: string } };
+      setDispatchDiagnostic({ phase: "persisted", status: response.status, requestId: result.requestId ?? requestId, dispatchId: result.dispatchId ?? result.dispatch?.service_order_id, scheduleId: result.scheduleId ?? result.dispatch?.route_stop_id, persisted: Boolean(result.success && result.persisted) });
       const dispatchedTicket = selected;
       const dispatchedTechnician = selectedTechnician;
       const dispatchedLocation = locationsById.get(locationId);
@@ -162,7 +168,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       setMessage(`Visita agendada para ${dispatchedTechnician.full_name}. WhatsApp preparado com o link público seguro da OS.`);
       setSelectedId(null);
       router.refresh();
-    } catch {
+    } catch (error) {
+      setDispatchDiagnostic({ phase: "network", requestId, persisted: false, error: error instanceof Error ? error.message : "Falha de rede" });
       setMessage("Não foi possível conectar ao servidor. Confira a conexão e tente novamente.");
     } finally {
       setSubmitting(false);
@@ -222,7 +229,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       <Metric label="Em campo" count={active.filter((order) => isInField(order.status, "order")).length} />
       <Link href="/portal/review" className="rounded-xl border border-slate-200 bg-white p-4 hover:border-sky-300"><span className="block text-sm text-slate-600">Aguardando validação</span><strong className="mt-1 block text-2xl text-slate-900">{pendingReviews.length}</strong></Link>
     </div>
-    {message ? <div role="status" aria-live="polite" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">{message}{whatsappUrl ? <><a href={whatsappUrl} target="_blank" rel="noreferrer" className="mt-2 block font-semibold underline">Abrir o WhatsApp manualmente</a><span className="mt-1 block text-xs">O OneIT não considera a mensagem enviada até que o WhatsApp seja confirmado pelo operador.</span></> : null}</div> : null}
+    {message ? <div role="status" aria-live="polite" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">{message}{whatsappUrl ? <><a href={whatsappUrl} target="_blank" rel="noreferrer" className="mt-2 block font-semibold underline">Abrir o WhatsApp manualmente</a><span className="mt-1 block text-xs">O OneIT não considera a mensagem enviada até que o WhatsApp seja confirmado pelo operador.</span></> : null}{dispatchDiagnostic ? <dl className="mt-3 grid gap-1 border-t border-sky-200 pt-2 text-xs"><div><dt className="inline font-semibold">Fase: </dt><dd className="inline">{dispatchDiagnostic.phase}</dd></div>{dispatchDiagnostic.status ? <div><dt className="inline font-semibold">HTTP: </dt><dd className="inline">{dispatchDiagnostic.status}</dd></div> : null}<div><dt className="inline font-semibold">Código: </dt><dd className="inline">{dispatchDiagnostic.code ?? "—"}</dd></div><div><dt className="inline font-semibold">Request ID: </dt><dd className="inline break-all">{dispatchDiagnostic.requestId ?? "—"}</dd></div><div><dt className="inline font-semibold">Despacho: </dt><dd className="inline">{dispatchDiagnostic.dispatchId ?? "—"}</dd></div><div><dt className="inline font-semibold">Agendamento: </dt><dd className="inline">{dispatchDiagnostic.scheduleId ?? "—"}</dd></div><div><dt className="inline font-semibold">Persistência: </dt><dd className="inline">{dispatchDiagnostic.persisted ? "confirmada" : "não confirmada"}</dd></div>{dispatchDiagnostic.error ? <div><dt className="inline font-semibold">Erro: </dt><dd className="inline break-words">{dispatchDiagnostic.error}</dd></div> : null}</dl> : null}</div> : null}
     {lastDispatch ? <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-label="Despacho confirmado"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Visita agendada e comunicação preparada</p><h2 className="mt-1 font-semibold text-emerald-950">{lastDispatch.ticket.ticket_number} · {lastDispatch.technician.full_name}</h2><p className="mt-1 text-sm text-emerald-900">{lastDispatch.location?.city ?? "Local não informado"} · {new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={resendLastDispatch} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Reenviar pelo WhatsApp</button>{whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-800">Abrir WhatsApp</a> : null}</div></div><p className="mt-2 text-xs text-emerald-800">A visita foi salva. Se o navegador bloquear a nova aba, use “Abrir WhatsApp” para abrir a conversa com a mensagem preparada.</p></section> : null}
     <div className="flex justify-end"><button type="button" onClick={() => router.refresh()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-900">Atualizar fila</button></div>
     <ScheduledOrderManagement orders={active} tickets={tickets} technicians={technicians} />
