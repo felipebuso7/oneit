@@ -338,9 +338,33 @@ body {
   line-height: 1.25;
   white-space: nowrap;
 }
-[data-oneit-data-table].ticket-queue-table { min-width: 960px !important; }
-.ticket-queue-table th { white-space: normal; }
-.ticket-queue-table td { padding-inline: 12px; }
+.ticket-queue { container: tickets / inline-size; }
+.ticket-queue-desktop { display: none; }
+
+@container tickets (min-width: 57rem) {
+  .ticket-queue-cards { display: none; }
+  .ticket-queue-desktop { display: block; }
+}
+
+.ticket-queue-select { width: 2rem; }
+.ticket-queue-status { width: 11%; }
+.ticket-queue-reference { width: 15%; }
+.ticket-queue-requester { width: 20%; }
+.ticket-queue-technician { width: 11%; }
+.ticket-queue-visit { width: 12%; }
+.ticket-queue-action { width: 8.5rem; }
+
+.ticket-queue-table { font-size: .8125rem; line-height: 1.4; }
+[data-oneit-data-table].ticket-queue-table :is(th, td) { padding: 8px; }
+[data-oneit-data-table].ticket-queue-table th { white-space: normal; }
+.ticket-queue-table td .text-sm { font-size: inherit; line-height: inherit; }
+.ticket-queue-table td .text-xs { font-size: .75rem; line-height: inherit; }
+.ticket-queue-table td > .space-y-1 > * + * { margin-block-start: 2px; }
+.ticket-queue-table :is(th, td):last-child,
+.ticket-queue-table td:last-child a {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 [data-oneit-data-table] tbody tr {
   border-top: 1px solid color-mix(in srgb, var(--oneit-line) 75%, transparent);
   transition: background-color 120ms ease;

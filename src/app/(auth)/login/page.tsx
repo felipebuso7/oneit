@@ -17,7 +17,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <div className="oneit-login-context-inner">
           <Image src="/brand/oneit-white.png" alt="OneIT" width={240} height={96} priority className="oneit-login-logo" />
           <p className="oneit-login-kicker">OneIT · operações de campo</p>
-          <h2>Controle o chamado do despacho ao atendimento</h2>
+          <h2>Controle o chamado do registro ao atendimento</h2>
           <p>Acompanhe equipes, agendas e execução no mesmo fluxo operacional</p>
           <div className="oneit-login-route" aria-label="Fluxo operacional: chamado, agenda e atendimento">
             <span><i />Chamado</span><b aria-hidden="true" /><span><i />Agenda</span><b aria-hidden="true" /><span><i />Atendimento</span>

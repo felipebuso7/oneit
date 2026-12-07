@@ -11,12 +11,12 @@ describe("tickets queue UI contract", () => {
     expect(source.slice(source.indexOf("function TicketActions"))).not.toContain("cancelTicket");
   });
 
-  it("provides a consistent queue toolbar with search, status filter and sorting", () => {
-    expect(source).toContain("ticket-search");
-    expect(source).toContain("ticket-status");
+  it("mantém busca, filtro de situação e colunas identificáveis na fila", () => {
+    expect(source).toContain('aria-label="Pesquisar chamados"');
+    expect(source).toContain('aria-label="Filtrar situação"');
     expect(source).toContain("Todas as situações");
-    expect(source).toContain("min-w-[1240px]");
-    expect(source).toContain("table-fixed");
+    expect(source).toContain("ticket-queue-action");
+    expect(source).toContain("data-oneit-data-table");
   });
 
   it("keeps the operational actions visible without breaking row layout", () => {
