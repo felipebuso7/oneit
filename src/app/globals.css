@@ -173,8 +173,8 @@ body {
 }
 
 /* Login: a calm operations split, with the route from ticket to field work as its signature. */
-.oneit-login-shell { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 520px); background: #f5f7fa; color: #10202b; }
-.oneit-login-context { display: grid; align-items: center; background: #062c59; color: #fff; padding: 56px clamp(32px, 7vw, 96px); }
+.oneit-login-shell { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 48fr) minmax(0, 52fr); background: var(--ds-canvas); color: var(--ds-content-primary); }
+.oneit-login-context { display: grid; align-items: center; justify-items: center; background: var(--ds-structure); color: #fff; padding: 56px clamp(32px, 5vw, 80px); }
 .oneit-login-context-inner { width: min(100%, 520px); }
 .oneit-login-logo { display: block; width: 216px; height: 68px; object-fit: contain; object-position: left center; }
 .oneit-login-logo-dark { width: 184px; height: 56px; }
@@ -185,7 +185,7 @@ body {
 .oneit-login-route { display: flex; align-items: center; gap: 12px; margin-top: 48px; color: rgb(255 255 255 / .76); font-size: 12px; }
 .oneit-login-route span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 .oneit-login-route i { display: block; width: 8px; height: 8px; border-radius: 50%; background: #f36c21; }
-.oneit-login-route span:nth-of-type(2) i { background: #83c5d5; }
+.oneit-login-route span:nth-of-type(2) i { background: #fff; }
 .oneit-login-route span:nth-of-type(3) i { background: #fff; }
 .oneit-login-route b { display: block; width: 28px; height: 1px; background: rgb(255 255 255 / .32); }
 .oneit-login-card { align-self: center; width: min(calc(100% - 64px), 440px); margin: 48px auto; border: 1px solid #d7e0e5; border-radius: 16px; background: #fff; padding: 44px; box-shadow: 0 8px 24px rgb(15 23 42 / .06); }
@@ -196,6 +196,9 @@ body {
 .oneit-login-label-spaced { margin-top: 20px; }
 .oneit-login-input { display: block; box-sizing: border-box; width: 100%; min-height: 48px; border: 1px solid #b9c7cf; border-radius: 8px; background: #fff; color: #374151; padding: 12px 14px; font-size: 16px; line-height: 22px; outline: none; transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
 .oneit-login-input-standalone { margin-top: 8px; }
+.oneit-login-input::placeholder { color: #596979; opacity: 1; }
+.oneit-login-input#password { padding-inline-end: 56px; }
+.oneit-login-input { border-color: #7a8995; }
 .oneit-login-input:hover { border-color: #70818c; }
 .oneit-login-input:focus-visible { border-color: #2563eb; box-shadow: 0 0 0 3px rgb(37 99 235 / .18); }
 .oneit-login-input:disabled { cursor: not-allowed; background: #edf1f5; color: #70818c; }
@@ -216,8 +219,8 @@ body {
 .oneit-login-message { margin-top: 20px; border-radius: 8px; padding: 12px; font-size: 14px; line-height: 1.45; }
 .oneit-login-message-info { border: 1px solid #bae6fd; background: #f0f9ff; color: #075985; }
 .oneit-login-message-error { border: 1px solid #fecaca; background: #fef2f2; color: #991b1b; }
-@media (max-width: 760px) {
-  .oneit-login-shell { display: block; padding: 24px 0; }
+@media (max-width: 959px) {
+  .oneit-login-shell { grid-template-columns: minmax(0, 1fr); padding: 24px 0; }
   .oneit-login-context { display: none; }
   .oneit-login-card { width: min(calc(100% - 32px), 480px); margin: 0 auto; padding: 32px 24px; }
   .oneit-login-brand-mobile { display: block; margin-bottom: 32px; }

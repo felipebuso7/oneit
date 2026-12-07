@@ -8,11 +8,12 @@ export function PasswordInput() {
   return (
     <div className="relative mt-2">
       <input
-        className="oneit-login-input w-full pr-12"
+        className="oneit-login-input"
         id="password"
         name="password"
         type={visible ? "text" : "password"}
         autoComplete="current-password"
+        placeholder="Sua senha"
         required
         aria-describedby="password-hint"
       />
