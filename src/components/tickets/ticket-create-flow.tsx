@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { createTicket } from "@/app/(portal)/portal/tickets/actions";
 
@@ -164,19 +164,47 @@ export function TicketCreateFlow(props: Props) {
     if (organizations.length !== 1) setOrganizationId("");
   };
 
+  const dialogRef = useRef<HTMLElement>(null);
+  const createTriggerRef = useRef<HTMLButtonElement>(null);
+  const dialogOpen = step !== "closed";
   useEffect(() => {
-    if (step === "closed") return;
+    if (!dialogOpen) return;
+    const trigger = createTriggerRef.current;
+    dialogRef.current?.focus();
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setStep("closed"); };
+    const onKeyDown = (event: KeyboardEvent) => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      if (event.key === "Escape") {
+        if (!dialog.querySelector('[role="listbox"]')) setStep("closed");
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const controls = Array.from(dialog.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]',
+      )).filter((control) => control.getClientRects().length > 0);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!first || !last) return;
+      const focused = document.activeElement;
+      if (event.shiftKey && (focused === first || focused === dialog) || !event.shiftKey && focused === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
-    return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", onKeyDown); };
-  }, [step]);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener("keydown", onKeyDown);
+      trigger?.focus();
+    };
+  }, [dialogOpen]);
 
   return <>
-    <button type="button" onClick={openNewTicket} className="oneit-btn oneit-btn--primary whitespace-nowrap">+ Novo chamado</button>
-    {step !== "closed" && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-[2px] sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) setStep("closed"); }}>
-      <section role="dialog" aria-modal="true" aria-label={step === "catalog" ? "Catálogo para novo chamado" : "Preenchimento do chamado"} className="flex h-[min(92vh,860px)] max-h-[calc(100vh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_80px_rgba(15,23,42,.28)]">
+    <button ref={createTriggerRef} type="button" onClick={openNewTicket} className="oneit-button oneit-button--primary">Novo chamado</button>
+    {dialogOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-3 sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) setStep("closed"); }}>
+      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={step === "catalog" ? "Catálogo para novo chamado" : "Preenchimento do chamado"} className="flex h-[min(92dvh,860px)] max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
         <header className="border-b border-slate-200 px-5 py-4 sm:px-7"><div className="flex items-center justify-between"><div><p className="text-xs font-semibold uppercase tracking-wider text-sky-800">Novo chamado · {step === "catalog" ? "1 de 2" : "2 de 2"}</p><h2 className="mt-1 text-xl font-semibold">{step === "catalog" ? "Escolha o serviço" : "Dados da solicitação"}</h2></div><button type="button" onClick={() => setStep("closed")} aria-label="Fechar" className="rounded-lg px-3 py-2 text-lg hover:bg-slate-100">×</button></div><div className="mt-4 grid grid-cols-2 gap-2" aria-label="Progresso da abertura"><div><div className={`h-1.5 rounded-full ${step === "catalog" ? "bg-orange-500" : "bg-emerald-500"}`} /><p className="mt-1 text-[11px] font-semibold text-slate-500">1 · Serviço e referência</p></div><div><div className={`h-1.5 rounded-full ${step === "form" ? "bg-orange-500" : "bg-slate-200"}`} /><p className="mt-1 text-[11px] font-semibold text-slate-500">2 · Dados do chamado</p></div></div></header>
         {step === "catalog" ? <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-7">
           <p className="text-sm text-slate-600">Informe o chamado ServiceNow e selecione o serviço antes de preencher a solicitação.</p>
@@ -185,7 +213,7 @@ export function TicketCreateFlow(props: Props) {
           {organizations.length > 1 && <label className="mt-5 block text-sm font-medium">Organização<select aria-label="Organização do catálogo" value={organizationId} onChange={(event) => { setOrganizationId(event.target.value); setCategoryId(""); setOfferingId(""); setCustomerId(""); setLocationId(""); }} className={field}><option value="">Selecione</option>{organizations.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}</select></label>}
           <label className="mt-5 block text-sm font-medium">Buscar serviço<input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nome ou código" className={field} /></label>
           <div className="mt-5 flex flex-wrap gap-2" aria-label="Categorias"><button type="button" aria-pressed={!categoryId} onClick={() => setCategoryId("")} className={`rounded-full px-3 py-1.5 text-sm ${!categoryId ? "bg-sky-950 text-white" : "bg-slate-100"}`}>Todos</button>{categories.filter((item) => item.organization_id === organizationId).map((item) => <button key={item.id} type="button" aria-pressed={categoryId === item.id} onClick={() => setCategoryId(item.id)} className={`rounded-full px-3 py-1.5 text-sm ${categoryId === item.id ? "bg-sky-950 text-white" : "bg-slate-100"}`}>{item.name}</button>)}</div>
-          <div className="mt-5 divide-y divide-slate-200 rounded-xl border border-slate-200">{visible.map((item) => <button key={item.offering.id} type="button" disabled={!servicenowNumber.trim()} onClick={() => { setOfferingId(item.offering.id); setStep("form"); }} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"><span><strong className="block text-sm">{item.offering.name}</strong><small className="text-slate-600">{item.category.name} · {item.subcategory?.name} · {item.offering.code}</small></span><span aria-hidden>→</span></button>)}{!visible.length && <p className="p-5 text-sm text-slate-600">Nenhum serviço disponível. <Link href="/portal/service-catalog" className="font-semibold text-sky-900 underline">Abrir catálogo</Link></p>}</div>
+          <div className="mt-5 divide-y divide-slate-200 rounded-xl border border-slate-200">{visible.map((item) => <button key={item.offering.id} type="button" disabled={!servicenowNumber.trim() || !servicenowOpenedAt} onClick={() => { setOfferingId(item.offering.id); setStep("form"); }} className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-50"><span><strong className="block text-sm">{item.offering.name}</strong><small className="text-slate-600">{item.category.name} · {item.subcategory?.name} · {item.offering.code}</small></span><span aria-hidden>→</span></button>)}{!visible.length && <p className="p-5 text-sm text-slate-600">Nenhum serviço disponível. <Link href="/portal/service-catalog" className="font-semibold text-sky-900 underline">Abrir catálogo</Link></p>}</div>
 </div> : <form action={createTicket} data-oneit-ticket-form className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5 sm:p-7">
             <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm"><span className="text-slate-600">Serviço selecionado</span><strong className="mt-1 block">{selected?.offering.name}</strong><small>{selected?.category.name} · {selected?.subcategory?.name}</small></div>

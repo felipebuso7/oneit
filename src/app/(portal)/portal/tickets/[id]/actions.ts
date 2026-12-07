@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
+import { loadTicketStatusOptions } from "@/lib/tickets/manual-transition-query";
 import { requireUser } from "@/lib/auth/current-user";
 import { ticketCommunicationSchema, ticketIdSchema, ticketTriageContextSchema } from "@/lib/validation/ticket";
 import { ticketNumberRelationshipSchema } from "@/lib/validation/entity-relationship";
@@ -110,4 +111,48 @@ export async function recordFirstTicketResponse(formData: FormData) {
   if (error) redirect(`/portal/tickets/${parsed.data.ticketId}?message=Não+foi+possível+registrar+o+primeiro+atendimento.`);
   revalidatePath(`/portal/tickets/${parsed.data.ticketId}`);
   redirect(`/portal/tickets/${parsed.data.ticketId}?message=Primeiro+atendimento+registrado+no+SLA+e+histórico.`);
+}
+
+const statusChangeSchema = z.object({
+  ticketId: z.uuid(),
+  version: z.coerce.number().int().positive(),
+  transition: z.enum(["triage", "queue", "customer", "material", "access", "resume", "cancel"]),
+  reason: z.string().trim().max(2000),
+});
+
+export async function changeTicketStatus(_previous: { error: string }, formData: FormData) {
+  const parsed = statusChangeSchema.safeParse({
+    ...Object.fromEntries(formData),
+    reason: formData.get("reason") ?? "",
+  });
+  if (!parsed.success) return { error: "Confira a situação e o motivo informados." };
+  const { supabase, user } = await requireUser();
+  const { ticketId, version, transition, reason } = parsed.data;
+  const { data: ticket } = await supabase.from("tickets")
+    .select("id,organization_id,version,operational_status,administrative_status").eq("id", ticketId).maybeSingle();
+  if (!ticket) return { error: "Chamado indisponível ou acesso não autorizado." };
+  const options = await loadTicketStatusOptions(supabase, user.id, ticket);
+  const option = options.find((item) => item.action === transition);
+  if (!option) return { error: "A transição não está disponível para este chamado." };
+  if (ticket.version !== version) return { error: "O chamado foi atualizado. Recarregue a página antes de tentar novamente." };
+  if (option.reason && reason.length < 10) return { error: "Informe um motivo com pelo menos 10 caracteres." };
+  if (transition === "cancel" && formData.get("confirmCancellation") !== "on") {
+    return { error: "Confirme o cancelamento do chamado e das OS vinculadas." };
+  }
+  const args = { target_ticket_id: ticketId, expected_version: version };
+  const pendingTargets = { customer: "PENDING_CUSTOMER", material: "PENDING_MATERIAL", access: "PENDING_ACCESS" } as const;
+  const { error } = transition === "cancel"
+    ? await supabase.rpc("cancel_ticket", { ...args, target_reason: reason })
+    : transition === "resume"
+      ? await supabase.rpc("resume_ticket", { ...args, target_reason: reason })
+      : transition === "triage" || transition === "queue"
+        ? await supabase.rpc("triage_ticket", { ...args, target_status: transition === "triage" ? "TRIAGE" : "AWAITING_SCHEDULING" })
+        : await supabase.rpc("mark_ticket_pending", { ...args, target_status: pendingTargets[transition], target_reason: reason });
+  if (error?.message.includes("VERSION_CONFLICT")) {
+    return { error: "O chamado foi atualizado por outra pessoa. Recarregue a página e confira a situação." };
+  }
+  if (error) return { error: "Não foi possível alterar a situação. Confira a permissão e a situação atual do chamado." };
+  revalidatePath("/portal/tickets");
+  revalidatePath(`/portal/tickets/${ticketId}`);
+  redirect(`/portal/tickets/${ticketId}?message=Situação+alterada+com+sucesso.`);
 }

@@ -9,7 +9,7 @@ import { OneitPageHeader } from "@/components/oneit";
 type PageProps = { searchParams: Promise<{ message?: string }> };
 
 export default async function TicketsPage({ searchParams }: PageProps) {
-  const [{ supabase }, organizations, customers, { message }] = await Promise.all([requireUser(), listAvailableOrganizations(), listAvailableCustomers(), searchParams]);
+  const [{ supabase, user }, organizations, customers, { message }] = await Promise.all([requireUser(), listAvailableOrganizations(), listAvailableCustomers(), searchParams]);
   const organizationIds = organizations.map((item) => item.id);
   const [{ data: contracts }, { data: slaPolicies }, { data: locations }, { data: categories }, { data: collaborators }, { data: requesterEmails }, { data: departments }, ticketResult] = await Promise.all([
     organizationIds.length ? supabase.from("contracts").select("id, organization_id, customer_id, code, name").in("organization_id", organizationIds).eq("active", true).order("name") : Promise.resolve({ data: [] }),
@@ -19,7 +19,7 @@ export default async function TicketsPage({ searchParams }: PageProps) {
     organizationIds.length ? supabase.from("collaborators").select("id, organization_id, customer_id, location_id, full_name").in("organization_id", organizationIds).eq("status", "ACTIVE").order("full_name") : Promise.resolve({ data: [] }),
     organizationIds.length ? supabase.from("collaborator_email_aliases").select("collaborator_id,email").in("organization_id", organizationIds).eq("active", true).eq("is_primary", true) : Promise.resolve({ data: [] }),
     organizationIds.length ? supabase.from("organization_units").select("id, organization_id, customer_id, name, active").in("organization_id", organizationIds).eq("unit_type", "DEPARTMENT").eq("active", true).order("name") : Promise.resolve({ data: [] }),
-    organizationIds.length ? supabase.from("tickets").select("id, ticket_number, servicenow_number, servicenow_opened_at, customer_id, location_id, assigned_technician_id, scheduled_at, title, ticket_type, priority, operational_status, administrative_status, created_at, category_code, service_type_code, version").in("organization_id", organizationIds).neq("operational_status", "CANCELLED").order("created_at", { ascending: false }).limit(500) : Promise.resolve({ data: [], error: null }),
+    organizationIds.length ? supabase.from("tickets").select("id, organization_id, ticket_number, servicenow_number, servicenow_opened_at, customer_id, location_id, requester_collaborator_id, assigned_technician_id, scheduled_at, title, ticket_type, priority, operational_status, administrative_status, created_at, category_code, service_type_code, version").in("organization_id", organizationIds).neq("operational_status", "CANCELLED").order("created_at", { ascending: false }).limit(500) : Promise.resolve({ data: [], error: null }),
   ]);
   // Keep the operational queue available while an older production schema is
   // being upgraded. The optional ServiceNow opening-date column was added
@@ -28,7 +28,7 @@ export default async function TicketsPage({ searchParams }: PageProps) {
   let tickets = ticketResult.data;
   let ticketsError = ticketResult.error;
   if (ticketsError && organizationIds.length) {
-    const fallback = await supabase.from("tickets").select("id, ticket_number, servicenow_number, customer_id, location_id, assigned_technician_id, scheduled_at, title, ticket_type, priority, operational_status, administrative_status, created_at, category_code, service_type_code, version").in("organization_id", organizationIds).neq("operational_status", "CANCELLED").order("created_at", { ascending: false }).limit(500);
+    const fallback = await supabase.from("tickets").select("id, organization_id, ticket_number, servicenow_number, customer_id, location_id, requester_collaborator_id, assigned_technician_id, scheduled_at, title, ticket_type, priority, operational_status, administrative_status, created_at, category_code, service_type_code, version").in("organization_id", organizationIds).neq("operational_status", "CANCELLED").order("created_at", { ascending: false }).limit(500);
     tickets = (fallback.data ?? []).map((ticket) => ({ ...ticket, servicenow_opened_at: null }));
     ticketsError = fallback.error;
   }
@@ -52,11 +52,17 @@ export default async function TicketsPage({ searchParams }: PageProps) {
   const { data: serviceLevels } = ticketIds.length ? await supabase.from("ticket_service_levels").select("ticket_id,resolution_due_at").in("ticket_id", ticketIds) : { data: [] };
   const levelByTicketId = new Map((serviceLevels ?? []).map((level) => [level.ticket_id, level.resolution_due_at]));
 
+  const { data: roles } = organizationIds.length
+    ? await supabase.from("user_roles").select("organization_id, role").eq("user_id", user.id).in("organization_id", organizationIds).in("role", ["SUPER_ADMIN", "ORG_ADMIN", "DISPATCHER", "MANAGER"])
+    : { data: [] };
+  const managementOrganizations = new Set((roles ?? []).map((role) => role.organization_id));
+  const masterOrganizations = new Set((roles ?? []).filter((role) => role.role === "SUPER_ADMIN").map((role) => role.organization_id));
+  const requesterById = new Map((collaborators ?? []).map((requester) => [`${requester.organization_id}:${requester.id}`, requester.full_name]));
   const customerById = new Map(customers.map((customer) => [customer.id, customer.name]));
-  const locationById = new Map((locations ?? []).map((location) => [location.id, `${location.name} · ${location.city}`]));
+  const locationById = new Map((locations ?? []).map((location) => [location.id, location]));
 
   return <section className="oneit-page-shell mx-auto max-w-6xl p-5 sm:p-8"><div className="oneit-page-heading-row"><OneitPageHeader eyebrow="Operação" title="Chamados" description="Acompanhe a fila e abra solicitações pelo catálogo de serviços." /><TicketCreateFlow organizations={organizations} customers={customers} contracts={contracts ?? []} slaPolicies={slaPolicies ?? []} locations={locations ?? []} categories={categories ?? []} subcategories={subcategories ?? []} offerings={offerings ?? []} collaborators={collaborators ?? []} requesterEmails={requesterEmails ?? []} departments={departments ?? []} /></div>{message ? <p role="status" className="mt-4 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">{message}</p> : null}{ticketsError ? <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">A fila não pôde ser carregada pelo banco de dados. Nenhum chamado foi descartado; atualize a tela ou verifique sua organização e permissão.</p> : null}
     <div className="mt-4 flex justify-end"><a href="/api/tickets/export" className="oneit-btn oneit-btn--secondary">Exportar chamados encerrados (CSV)</a></div>
-    <TicketsTable tickets={(tickets ?? []).map((ticket) => ({ ...ticket, technician_name: ticket.assigned_technician_id ? technicianById.get(ticket.assigned_technician_id) ?? "Técnico não encontrado" : null, field_progress: fieldProgressByTicket.get(ticket.id) ?? null, customer_name: customerById.get(ticket.customer_id) ?? "Cliente não identificado", location_name: locationById.get(ticket.location_id) ?? "Local não informado", resolution_due_at: levelByTicketId.get(ticket.id) ?? null }))} />
+    <TicketsTable tickets={(tickets ?? []).map((ticket) => ({ ...ticket, requester_name: requesterById.get(`${ticket.organization_id}:${ticket.requester_collaborator_id}`) ?? null, can_manage: managementOrganizations.has(ticket.organization_id), is_master: masterOrganizations.has(ticket.organization_id), technician_name: ticket.assigned_technician_id ? technicianById.get(ticket.assigned_technician_id) ?? "Técnico não encontrado" : null, field_progress: fieldProgressByTicket.get(ticket.id) ?? null, customer_name: customerById.get(ticket.customer_id) ?? "Cliente não identificado", location_region: [locationById.get(ticket.location_id)?.city, locationById.get(ticket.location_id)?.state_code].filter(Boolean).join(" · "), location_name: locationById.get(ticket.location_id)?.name ?? "Local não informado", resolution_due_at: levelByTicketId.get(ticket.id) ?? null }))} />
   </section>;
 }

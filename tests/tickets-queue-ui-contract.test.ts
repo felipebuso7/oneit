@@ -4,6 +4,13 @@ import { describe, expect, it } from "vitest";
 describe("tickets queue UI contract", () => {
   const source = readFileSync("src/components/tickets/tickets-table.tsx", "utf8");
 
+  it("oferece exclusão somente na barra do chamado selecionado e autorizado", () => {
+    expect(source).toContain('aria-label="Ações do chamado selecionado"');
+    expect(source).toContain("canOfferTicketCancellation(selected)");
+    expect(source).toContain("Ordens de serviço vinculadas também serão canceladas");
+    expect(source.slice(source.indexOf("function TicketActions"))).not.toContain("cancelTicket");
+  });
+
   it("provides a consistent queue toolbar with search, status filter and sorting", () => {
     expect(source).toContain("ticket-search");
     expect(source).toContain("ticket-status");
