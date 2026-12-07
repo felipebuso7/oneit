@@ -190,7 +190,7 @@ function UsedMaterialsReview({
       ) : (
         <p className="mt-1 text-slate-600">Nenhum material informado.</p>
       )}
-      {lpuLines.length ? <div className="mt-3 border-t border-slate-200 pt-3"><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Composição aprovada</p><ul className="mt-2 space-y-2">{lpuLines.map((line) => <li key={line.id} className={`rounded-lg border p-3 ${line.active ? "border-slate-200 bg-white" : "border-rose-200 bg-rose-50"}`}><div className="flex flex-wrap items-center justify-between gap-2"><span className={line.active ? "text-slate-800" : "text-rose-800 line-through"}>{line.description} · <strong>{line.quantity} {line.unit}</strong> · R$ {(Number(line.quantity) * Number(line.unit_price)).toFixed(2).replace(".", ",")}</span>{line.active ? <span className="text-xs font-semibold text-emerald-700">Faturável</span> : <span className="text-xs font-semibold text-rose-700">Excluído</span>}</div>{line.active ? <details className="mt-2"><summary className="cursor-pointer text-xs font-semibold text-slate-700">Editar ou excluir</summary><div className="mt-2 grid gap-2 sm:grid-cols-2"><form action={updateFieldServiceOrderLpuLineQuantity} className="rounded border border-slate-200 p-2"><input type="hidden" name="returnOrderId" value={orderId}/><input type="hidden" name="lineId" value={line.id}/><label className="text-xs font-medium">Quantidade aprovada<input name="quantity" type="number" min="0.001" step="0.001" defaultValue={line.quantity} className="mt-1 w-full rounded border p-2 text-sm" required/></label><input name="reason" placeholder="Motivo da alteração" className="mt-2 w-full rounded border p-2 text-xs" required minLength={3}/><button className="mt-2 rounded bg-cyan-900 px-2 py-1.5 text-xs font-semibold text-white">Salvar quantidade</button></form><form action={removeFieldServiceOrderLpuLine} className="rounded border border-rose-200 bg-rose-50 p-2"><input type="hidden" name="returnOrderId" value={orderId}/><input type="hidden" name="lineId" value={line.id}/><label className="text-xs font-medium text-rose-900">Motivo da exclusão<input name="reason" placeholder="Informe o motivo" className="mt-1 w-full rounded border p-2 text-xs" required minLength={3}/></label><button className="mt-2 rounded bg-rose-700 px-2 py-1.5 text-xs font-semibold text-white">Confirmar exclusão</button></form></div></details> : <form action={restoreFieldServiceOrderLpuLine} className="mt-2"><input type="hidden" name="returnOrderId" value={orderId}/><input type="hidden" name="lineId" value={line.id}/><button className="rounded border border-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">Reverter exclusão</button></form>}</li>)}</ul></div> : null}
+      {lpuLines.length ? <div className="mt-3 border-t border-slate-200 pt-3"><p className="text-xs font-semibold  text-slate-600">Composição aprovada</p><ul className="mt-2 space-y-2">{lpuLines.map((line) => <li key={line.id} className={`rounded-lg border p-3 ${line.active ? "border-slate-200 bg-white" : "border-rose-200 bg-rose-50"}`}><div className="flex flex-wrap items-center justify-between gap-2"><span className={line.active ? "text-slate-800" : "text-rose-800 line-through"}>{line.description} · <strong>{line.quantity} {line.unit}</strong> · R$ {(Number(line.quantity) * Number(line.unit_price)).toFixed(2).replace(".", ",")}</span>{line.active ? <span className="text-xs font-semibold text-emerald-700">Faturável</span> : <span className="text-xs font-semibold text-rose-700">Excluído</span>}</div>{line.active ? <details className="mt-2"><summary className="cursor-pointer text-xs font-semibold text-slate-700">Editar ou excluir</summary><div className="mt-2 grid gap-2 sm:grid-cols-2"><form action={updateFieldServiceOrderLpuLineQuantity} className="rounded border border-slate-200 p-2"><input type="hidden" name="returnOrderId" value={orderId}/><input type="hidden" name="lineId" value={line.id}/><label className="text-xs font-medium">Quantidade aprovada<input name="quantity" type="number" min="0.001" step="0.001" defaultValue={line.quantity} className="mt-1 w-full rounded border p-2 text-sm" required/></label><input name="reason" placeholder="Motivo da alteração" className="mt-2 w-full rounded border p-2 text-xs" required minLength={3}/><button className="mt-2 rounded bg-cyan-900 px-2 py-1.5 text-xs font-semibold text-white">Salvar quantidade</button></form><form action={removeFieldServiceOrderLpuLine} className="rounded border border-rose-200 bg-rose-50 p-2"><input type="hidden" name="returnOrderId" value={orderId}/><input type="hidden" name="lineId" value={line.id}/><label className="text-xs font-medium text-rose-900">Motivo da exclusão<input name="reason" placeholder="Informe o motivo" className="mt-1 w-full rounded border p-2 text-xs" required minLength={3}/></label><button className="mt-2 rounded bg-rose-700 px-2 py-1.5 text-xs font-semibold text-white">Confirmar exclusão</button></form></div></details> : <form action={restoreFieldServiceOrderLpuLine} className="mt-2"><input type="hidden" name="returnOrderId" value={orderId}/><input type="hidden" name="lineId" value={line.id}/><button className="rounded border border-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-emerald-800">Reverter exclusão</button></form>}</li>)}</ul></div> : null}
     </section>
   );
 }
@@ -1009,7 +1009,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
                 <article
                   key={item.id}
                   aria-label={`OS ${order?.order_number ?? "não identificada"} aguardando validação`}
-                  className="overflow-hidden rounded-2xl border border-amber-200 border-l-4 border-l-amber-500 bg-white shadow-sm"
+                  className="overflow-hidden rounded-2xl border border-amber-200 border-l-4 border-l-amber-500 bg-white "
                 >
                   <div className="border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1388,7 +1388,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
         <section className="mt-8">
           <div className="border-b border-slate-300 pb-4">
             <h2 className="text-xl font-semibold text-slate-950">
-              OS aprovadas e RTO
+              OS aprovadas aguardando encerramento
             </h2>
             <p className="mt-1 text-sm text-slate-600">
               A OS foi aprovada. Gere o documento técnico e depois encerre o
@@ -1409,7 +1409,7 @@ export default async function ReviewPage({ searchParams }: PageProps) {
               return (
                 <article
                   key={item.id}
-                  className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-sm"
+                  className="overflow-hidden rounded-2xl border border-emerald-200 bg-white "
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3 bg-emerald-50 px-5 py-4">
                     <div>

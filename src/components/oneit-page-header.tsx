@@ -12,8 +12,8 @@ export function OneitPageHeader({ title, description, eyebrow, breadcrumb, actio
   const displayEyebrow = eyebrow;
   return <header className="oneit-page-header" data-oneit-page-header>
     <div className="oneit-page-header__content min-w-0">
-      {breadcrumb && <div className="mb-1 text-xs text-slate-500">{breadcrumb}</div>}
-      {displayEyebrow && <div className="oneit-page-header__eyebrow">{displayEyebrow}</div>}
+      {breadcrumb ? <nav aria-label="Localização na aplicação" className="mb-1 text-xs text-slate-600">{breadcrumb}</nav>
+        : displayEyebrow && <p className="oneit-page-header__eyebrow">{displayEyebrow}</p>}
       <h1 className="oneit-page-header__title">{title}</h1>
       {description && <p className="mt-1 max-w-3xl text-sm text-slate-600">{description}</p>}
     </div>

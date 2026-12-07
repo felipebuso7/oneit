@@ -9,6 +9,9 @@ describe("filtro compacto do dashboard", () => {
     expect(source).toContain('aria-label="Abrir filtros"');
     expect(source).toContain('aria-controls="dashboard-advanced-filters"');
     expect(source).toContain('role="region" aria-label="Filtros avançados"');
+    expect(source).toContain('hidden={!open}');
+    expect(source).toContain('monthLabel(params.competency)');
+    expect(source).toContain('Todo o período');
   });
 
   it("oferece fechamento acessível, aplicar e limpar sem alterar o contrato GET", () => {
@@ -18,5 +21,14 @@ describe("filtro compacto do dashboard", () => {
     expect(source).toContain('name="locationId"');
     expect(source).toContain('name="technicianId"');
     expect(source).toContain('name="status"');
+  });
+
+  it("bloqueia períodos inválidos e mantém a atualização baseada nos filtros aplicados", () => {
+    expect(source).toContain('onSubmit={validatePeriod}');
+    expect(source).toContain('from > to');
+    expect(source).toContain('event.preventDefault()');
+    expect(source).toContain('role="alert"');
+    expect(source).toContain('Object.entries(params)');
+    expect(source).toContain('aria-label="Atualizar dashboard"');
   });
 });

@@ -18,7 +18,8 @@ describe("contratos do Design System OneIT", () => {
   });
 
   it("mantém os componentes compartilhados ligados aos tokens ou classes do sistema", () => {
-    expect(components[0]).toContain("oneit-btn");
+    expect(components[0]).toContain('className={`oneit-button ${variants[variant]}');
+    expect(components[0]).toContain('aria-busy={loading || undefined}');
     expect(components[1]).toContain("oneit-page-header");
     expect(components[2]).toContain("oneit-data-table");
     expect(components[3]).toContain("oneit-card");
