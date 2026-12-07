@@ -172,26 +172,29 @@ body {
   line-height: 1.45;
 }
 
-/* Login: quiet operational shell, with the ONEIT route line as its only visual signature. */
-.oneit-login-shell { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 520px); background: #f5f7fa; color: #10202b; }
-.oneit-login-context { display: grid; align-items: center; background: #062c59; color: #fff; padding: 48px clamp(32px, 8vw, 112px); }
-.oneit-login-context-inner { max-width: 480px; }
-.oneit-login-context h2 { margin-top: 56px; max-width: 420px; font-size: clamp(2rem, 4vw, 3.5rem); line-height: 1.08; font-weight: 500; letter-spacing: -0.03em; }
-.oneit-login-context p:not(.oneit-login-kicker) { margin-top: 16px; max-width: 380px; color: rgb(255 255 255 / .78); font-size: 16px; line-height: 1.6; }
-.oneit-login-kicker { color: #f36c21; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+/* Login: a calm operations split, with the route from ticket to field work as its signature. */
+.oneit-login-shell { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(400px, 520px); background: #f5f7fa; color: #10202b; }
+.oneit-login-context { display: grid; align-items: center; background: #062c59; color: #fff; padding: 56px clamp(32px, 7vw, 96px); }
+.oneit-login-context-inner { width: min(100%, 520px); }
+.oneit-login-logo { display: block; width: 216px; height: 68px; object-fit: contain; object-position: left center; }
+.oneit-login-logo-dark { width: 184px; height: 56px; }
+.oneit-login-context h2 { margin-top: 48px; max-width: 500px; font-size: clamp(2.25rem, 4vw, 4rem); line-height: 1.04; font-weight: 500; letter-spacing: -0.035em; }
+.oneit-login-context p:not(.oneit-login-kicker) { margin-top: 20px; max-width: 420px; color: rgb(255 255 255 / .78); font-size: 16px; line-height: 1.55; }
+.oneit-login-kicker { color: #f36c21; font-size: 12px; font-weight: 600; letter-spacing: .02em; }
 .oneit-login-kicker-dark { margin-top: 4px; color: #0b4b78; }
-.oneit-login-route { display: flex; align-items: center; gap: 8px; margin-top: 40px; }
-.oneit-login-route span { display: block; height: 8px; border-radius: 999px; background: #f36c21; }
-.oneit-login-route span:nth-child(1) { width: 64px; }
-.oneit-login-route span:nth-child(2) { width: 24px; background: #83c5d5; }
-.oneit-login-route span:nth-child(3) { width: 8px; background: #fff; }
-.oneit-login-card { align-self: center; width: min(calc(100% - 48px), 420px); margin: 48px auto; border: 1px solid #dce3e6; border-radius: 16px; background: #fff; padding: 40px; box-shadow: 0 8px 24px rgb(15 23 42 / .06); }
+.oneit-login-route { display: flex; align-items: center; gap: 12px; margin-top: 48px; color: rgb(255 255 255 / .76); font-size: 12px; }
+.oneit-login-route span { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.oneit-login-route i { display: block; width: 8px; height: 8px; border-radius: 50%; background: #f36c21; }
+.oneit-login-route span:nth-of-type(2) i { background: #83c5d5; }
+.oneit-login-route span:nth-of-type(3) i { background: #fff; }
+.oneit-login-route b { display: block; width: 28px; height: 1px; background: rgb(255 255 255 / .32); }
+.oneit-login-card { align-self: center; width: min(calc(100% - 64px), 440px); margin: 48px auto; border: 1px solid #d7e0e5; border-radius: 16px; background: #fff; padding: 44px; box-shadow: 0 8px 24px rgb(15 23 42 / .06); }
 .oneit-login-brand-mobile { display: none; }
-.oneit-login-card h1 { margin-top: 8px; color: #10202b; font-size: 28px; line-height: 1.15; font-weight: 500; letter-spacing: -.02em; }
-.oneit-login-subtitle { margin-top: 8px; color: #4e6472; font-size: 14px; line-height: 1.5; }
-.oneit-login-label { display: block; margin-top: 24px; color: #263b49; font-size: 14px; font-weight: 600; }
-.oneit-login-label-spaced { margin-top: 16px; }
-.oneit-login-input { display: block; box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid #b9c7cf; border-radius: 8px; background: #fff; color: #374151; padding: 10px 12px; font-size: 16px; line-height: 22px; outline: none; transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
+.oneit-login-card h1 { margin-top: 8px; color: #10202b; font-size: 32px; line-height: 1.12; font-weight: 500; letter-spacing: -.025em; }
+.oneit-login-subtitle { margin-top: 12px; color: #4e6472; font-size: 15px; line-height: 1.5; }
+.oneit-login-label { display: block; margin-top: 28px; color: #263b49; font-size: 14px; font-weight: 600; }
+.oneit-login-label-spaced { margin-top: 20px; }
+.oneit-login-input { display: block; box-sizing: border-box; width: 100%; min-height: 48px; border: 1px solid #b9c7cf; border-radius: 8px; background: #fff; color: #374151; padding: 12px 14px; font-size: 16px; line-height: 22px; outline: none; transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }
 .oneit-login-input-standalone { margin-top: 8px; }
 .oneit-login-input:hover { border-color: #70818c; }
 .oneit-login-input:focus-visible { border-color: #2563eb; box-shadow: 0 0 0 3px rgb(37 99 235 / .18); }
@@ -201,7 +204,7 @@ body {
 .oneit-password-toggle:hover { background: #f5f7fa; color: #10202b; }
 .oneit-password-toggle:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .oneit-password-toggle svg { width: 18px; height: 18px; }
-.oneit-login-submit { display: grid; width: 100%; min-height: 48px; margin-top: 24px; place-items: center; border: 0; border-radius: 8px; background: #0b4b78; color: #fff; padding: 12px 16px; font-size: 15px; font-weight: 700; cursor: pointer; transition: background-color 140ms ease, transform 140ms ease, box-shadow 140ms ease; }
+.oneit-login-submit { display: grid; width: 100%; min-height: 48px; margin-top: 28px; place-items: center; border: 0; border-radius: 8px; background: #0b4b78; color: #fff; padding: 12px 16px; font-size: 15px; font-weight: 600; cursor: pointer; transition: background-color 140ms ease, transform 140ms ease, box-shadow 140ms ease; }
 .oneit-login-submit:hover { background: #062c59; }
 .oneit-login-submit:active { transform: translateY(1px); }
 .oneit-login-submit:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; box-shadow: 0 0 0 5px rgb(37 99 235 / .16); }
@@ -216,8 +219,8 @@ body {
 @media (max-width: 760px) {
   .oneit-login-shell { display: block; padding: 24px 0; }
   .oneit-login-context { display: none; }
-  .oneit-login-card { width: min(calc(100% - 32px), 480px); margin: 0 auto; padding: 28px 24px; }
-  .oneit-login-brand-mobile { display: block; margin-bottom: 28px; }
+  .oneit-login-card { width: min(calc(100% - 32px), 480px); margin: 0 auto; padding: 32px 24px; }
+  .oneit-login-brand-mobile { display: block; margin-bottom: 32px; }
 }
 
 /* Shared interaction primitives. Keep these classes small and semantic so

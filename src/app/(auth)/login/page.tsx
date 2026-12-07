@@ -15,18 +15,20 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     <main className="oneit-login-shell">
       <section className="oneit-login-context" aria-label="OneIT Gestão de Serviços e Operações">
         <div className="oneit-login-context-inner">
-          <Image src="/brand/oneit-white.png" alt="OneIT" width={200} height={112} priority className="h-12 w-40 object-contain object-left" />
-          <p className="oneit-login-kicker">Gestão de serviços e operações</p>
-          <h2>Uma visão clara para cada atendimento.</h2>
-          <p>Chamados, equipes e execução de campo reunidos em um só lugar.</p>
-          <div className="oneit-login-route" aria-hidden="true"><span /><span /><span /></div>
+          <Image src="/brand/oneit-white.png" alt="OneIT" width={240} height={96} priority className="oneit-login-logo" />
+          <p className="oneit-login-kicker">OneIT · operações de campo</p>
+          <h2>Controle o chamado do despacho ao atendimento</h2>
+          <p>Acompanhe equipes, agendas e execução no mesmo fluxo operacional</p>
+          <div className="oneit-login-route" aria-label="Fluxo operacional: chamado, agenda e atendimento">
+            <span><i />Chamado</span><b aria-hidden="true" /><span><i />Agenda</span><b aria-hidden="true" /><span><i />Atendimento</span>
+          </div>
         </div>
       </section>
       <form action={login} className="oneit-login-card" aria-labelledby="login-title">
-        <div className="oneit-login-brand-mobile"><Image src="/brand/oneit-color.png" alt="OneIT" width={200} height={112} priority className="h-12 w-40 object-contain object-left" /></div>
+        <div className="oneit-login-brand-mobile"><Image src="/brand/oneit-color.png" alt="OneIT" width={220} height={88} priority className="oneit-login-logo oneit-login-logo-dark" /></div>
         <p className="oneit-login-kicker oneit-login-kicker-dark">Acesso corporativo</p>
         <h1 id="login-title">Acessar a operação</h1>
-        <p className="oneit-login-subtitle">Use sua conta autorizada para continuar.</p>
+        <p className="oneit-login-subtitle">Use sua conta autorizada para continuar</p>
         {message ? <p className="oneit-login-message oneit-login-message-info" role="status">{message}</p> : null}
         {error === "environment" ? <p className="oneit-login-message oneit-login-message-error" role="alert">O ambiente de produção não está configurado para autenticação. Contate o administrador.</p> : error ? <p className="oneit-login-message oneit-login-message-error" role="alert">Não foi possível concluir a autenticação. Tente novamente ou contate o administrador.</p> : null}
         {selfHosted ? <a href="/api/auth/oidc/login?next=/portal" className="oneit-login-submit oneit-login-submit-link">Entrar com OneIT ID</a> : <>
