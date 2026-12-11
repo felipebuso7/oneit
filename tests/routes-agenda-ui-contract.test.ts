@@ -30,7 +30,8 @@ describe("field service daily planning UI", () => {
   });
 
   it("visually emphasizes pending dispatch statuses", () => {
-    expect(dispatch).toContain("pendingTicketStatuses");
-    expect(dispatch).toContain("border-orange-400");
+    expect(dispatch).toContain('if (["TRIAGE", "AWAITING_SCHEDULING"].includes(status)) return "attention"');
+    expect(dispatch).toContain('dispatch-ticket__status--${ticketStatusKind(ticket.operational_status)}');
+    expect(dispatch).toContain("Aguardando despacho");
   });
 });

@@ -60,4 +60,13 @@ describe("tickets queue UI contract", () => {
     expect(actions).not.toContain('ticket.operational_status === "TECHNICALLY_COMPLETED"');
     expect(actionDomain).toContain('state: "ACTION_UNAVAILABLE"');
   });
+
+  it("distinguishes operational states without changing the server-provided action", () => {
+    expect(source).toContain('ticket.operational_status === "SCHEDULED"');
+    expect(source).toContain('ticket.operational_status === "ASSIGNED"');
+    expect(source).toContain('ticket.operational_status === "TECHNICALLY_COMPLETED"');
+    expect(source).toContain('ticket.administrative_status === "CLOSED"');
+    expect(source).toContain("ticket-status-badge--${statusFor(selected).style}");
+    expect(source).toContain("ticket-status-badge--${current.style}");
+  });
 });

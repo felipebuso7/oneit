@@ -25,6 +25,12 @@ const activeStatuses = new Set(["DISPATCHED", "TRAVELING", "CHECKED_IN", "IN_SER
 const statusLabel: Record<string, string> = { DISPATCHED: "Agendada", TRAVELING: "Em deslocamento", CHECKED_IN: "No local", IN_SERVICE: "Em atendimento", COMPLETED: "Aguardando validação", VALIDATED: "Validada" };
 const ticketStatusLabel: Record<string, string> = { NEW: "Aberto", TRIAGE: "Em triagem", AWAITING_SCHEDULING: "Aguardando despacho", SCHEDULED: "Agendado", ASSIGNED: "Atribuído" };
 const technicianStatusLabel: Record<string, string> = { AVAILABLE: "Disponível", UNAVAILABLE: "Indisponível", BUSY: "Em atendimento", ON_LEAVE: "Em afastamento" };
+function ticketStatusKind(status: string) {
+  if (status === "SCHEDULED") return "scheduled";
+  if (status === "ASSIGNED") return "assigned";
+  if (["TRIAGE", "AWAITING_SCHEDULING"].includes(status)) return "attention";
+  return "new";
+}
 const shiftWindows: Record<string, { label: string; start: number; end: number }> = { MORNING: { label: "Manhã · 08:00–12:00", start: 8, end: 12 }, AFTERNOON: { label: "Tarde · 13:00–18:00", start: 13, end: 18 }, NIGHT: { label: "Noite · 19:00–22:00", start: 19, end: 22 } };
 const dispatchErrors: Record<string, string> = {
   SCHEDULE_CONFLICT: "O técnico já possui atendimento nesse horário. Escolha outra janela.",
@@ -291,7 +297,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       <Metric label="Agendadas" count={active.filter((order) => fieldStage(order.status, "order") === "scheduled").length} />
       <Metric label="Em campo" count={active.filter((order) => isInField(order.status, "order")).length} />
       <Link href="/portal/review" className="dispatch-metric dispatch-metric--link"><span>Aguardando validação</span><strong>{pendingReviews.length}</strong></Link>
-      <button type="button" onClick={() => router.refresh()} className="dispatch-refresh">Atualizar fila</button>
+      <button type="button" onClick={() => router.refresh()} className="dispatch-refresh oneit-action oneit-action--secondary">Atualizar fila</button>
     </div>
 
     {message && !diagnostic ? <div role="status" aria-live="polite" className="dispatch-message">{message}</div> : null}
@@ -307,8 +313,8 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       <p className="dispatch-confirmation__schedule">{lastDispatch.location?.name ?? "Local não informado"} · {new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}</p>
       <p className="dispatch-confirmation__message">A mensagem está pronta. O agendamento já foi salvo; o envio só será considerado concluído após confirmação no WhatsApp.</p>
       {whatsappUrl || whatsappMessage ? <div className="dispatch-communication">
-        {whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => { setCommunicationStatus("opened"); setMessage("WhatsApp aberto em uma nova guia; o envio ainda não foi confirmado."); }} className="dispatch-open-whatsapp">Abrir WhatsApp</a> : null}
-        <button type="button" onClick={() => void copyPreparedMessage()} className="dispatch-copy-message">{communicationStatus === "copied" ? "Copiar novamente" : "Copiar mensagem"}</button>
+        {whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => { setCommunicationStatus("opened"); setMessage("WhatsApp aberto em uma nova guia; o envio ainda não foi confirmado."); }} className="dispatch-open-whatsapp oneit-action oneit-action--primary">Abrir WhatsApp</a> : null}
+        <button type="button" onClick={() => void copyPreparedMessage()} className="dispatch-copy-message oneit-action oneit-action--secondary">{communicationStatus === "copied" ? "Copiar novamente" : "Copiar mensagem"}</button>
       </div> : submitting ? <p className="dispatch-confirmation__message">Agendamento salvo. Preparando acesso e mensagem…</p> : <p className="dispatch-confirmation__message">O acesso seguro do técnico não foi preparado. Gere um novo acesso à OS antes de comunicar.</p>}
       {copyFallback && whatsappMessage ? <label className="dispatch-copy-fallback">Mensagem para cópia manual<textarea readOnly value={whatsappMessage} onFocus={(event) => event.currentTarget.select()} rows={6} /></label> : null}
     </section> : null}
@@ -322,7 +328,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           const isSelected = selectedId === ticket.id;
           return <li key={ticket.id}><button type="button" onClick={() => choose(ticket)} aria-pressed={isSelected} className={`dispatch-ticket${isSelected ? " dispatch-ticket--selected" : ""}`}>
             <span className="dispatch-ticket__identifiers"><strong>{ticket.servicenow_number ? `ServiceNow ${ticket.servicenow_number}` : "ServiceNow não informado"}</strong><span>FSM {ticket.ticket_number}</span></span>
-            <span className="dispatch-ticket__status">P{ticket.priority} · {ticketStatusLabel[ticket.operational_status] ?? ticket.operational_status}</span>
+            <span className="dispatch-ticket__meta"><span className={`dispatch-ticket__status dispatch-ticket__status--${ticketStatusKind(ticket.operational_status)}`}>{ticketStatusLabel[ticket.operational_status] ?? ticket.operational_status}</span><span className="dispatch-ticket__priority">P{ticket.priority}</span></span>
             <span className="dispatch-ticket__title">{ticket.title}</span>
             <span className="dispatch-ticket__local">{ticket.requester_contact_name ?? "Solicitante não informado"} · {ticket.customer_name ?? "Empresa não identificada"} · {location ? `${location.name} · ${location.city}` : "Polo indisponível"}</span>
           </button></li>;
@@ -330,7 +336,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
       </section>
 
       <aside aria-label="Planejamento do agendamento" className="dispatch-planner">
-        <div className="dispatch-planner__header"><div><h2>Agendar visita</h2><p>Conferência, técnico e horário em sequência.</p></div>{selected ? <button type="button" onClick={clearSelection} className="dispatch-secondary-link">Trocar chamado</button> : null}</div>
+        <div className="dispatch-planner__header"><div><h2>Agendar visita</h2><p>Conferência, técnico e horário em sequência.</p></div>{selected ? <button type="button" onClick={clearSelection} className="dispatch-secondary-link oneit-action oneit-action--secondary">Trocar chamado</button> : null}</div>
         <div className="dispatch-step-status" role="status" aria-live="polite">
           <span>Etapa {currentStep + 1} de {dispatchSteps.length}</span>
           <strong>{dispatchSteps[currentStep]}</strong>
@@ -340,7 +346,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
 
         {!selected ? <p className="dispatch-planner__empty">Selecione um chamado na fila para conferir os dados e iniciar o agendamento.</p> : <div className="dispatch-plan">
           <section className="dispatch-ticket-review" aria-label="Dados do chamado selecionado">
-            <div className="dispatch-ticket-review__heading"><div><span>ServiceNow</span><strong>{selected.servicenow_number ?? "Não informado"}</strong></div><span>FSM {selected.ticket_number}</span></div>
+            <div className="dispatch-ticket-review__heading"><div><span>ServiceNow</span><strong>{selected.servicenow_number ?? "Não informado"}</strong></div><div className="dispatch-ticket-review__secondary"><span>FSM {selected.ticket_number}</span><span className={`dispatch-ticket__status dispatch-ticket__status--${ticketStatusKind(selected.operational_status)}`}>{ticketStatusLabel[selected.operational_status] ?? selected.operational_status}</span></div></div>
             <h3><span>Serviço</span>{selected.title}</h3>
             <dl className="dispatch-ticket-review__grid">
               <div><dt>Solicitante</dt><dd>{selected.requester_contact_name ?? "Não informado"}{selected.requester_contact_phone ? <small>{selected.requester_contact_phone}</small> : null}</dd></div>
@@ -352,7 +358,7 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
 
           {!detailsConfirmed ? <div className="dispatch-review-action">
             {!locationsById.get(selected.location_id) ? <p role="alert">Este chamado não tem polo/localidade válido. Corrija o chamado antes de agendar.</p> : <p>Confira ServiceNow, solicitante, empresa, polo, endereço e serviço.</p>}
-            <button type="button" disabled={!locationsById.get(selected.location_id)} onClick={() => { setDetailsConfirmed(true); setMessage(""); }} className="dispatch-review-button">Confirmar dados do chamado</button>
+            <button type="button" disabled={!locationsById.get(selected.location_id)} onClick={() => { setDetailsConfirmed(true); setMessage(""); }} className="dispatch-review-button oneit-action oneit-action--secondary">Confirmar dados do chamado</button>
           </div> : <form onSubmit={dispatch} className="dispatch-form">
             <label className="dispatch-field" htmlFor="dispatch-technician"><span>3. Técnico</span><select id="dispatch-technician" required value={technicianId} onChange={(event) => { setTechnicianId(event.target.value); setScheduledDate(""); setShift(""); setPartnerWhatsapp(""); setPartnerOrderNumber(""); }} aria-describedby="dispatch-technician-help"><option value="">Selecione o técnico</option>{options.map((technician) => <option key={technician.id} value={technician.id}>{technician.full_name}{technician.is_partner ? " · Técnico parceiro" : ""} · {technician.base_city ?? "base não informada"} · {technicianStatusLabel[technician.status] ?? technician.status}</option>)}</select><small id="dispatch-technician-help">Somente técnicos ativos da organização deste chamado.</small></label>
             {selectedTechnician ? <details className="dispatch-known-agenda"><summary>Agenda conhecida de {selectedTechnician.full_name}</summary>{nextOrders.length ? <ul>{nextOrders.slice(0, 5).map((order) => <li key={order.id}>{new Date(order.scheduled_at!).toLocaleString("pt-BR")} · {order.order_number}</li>)}</ul> : <p>Nenhuma OS ativa agendada nesta lista.</p>}<p>A disponibilidade e possíveis conflitos são verificados ao confirmar.</p></details> : null}
@@ -363,13 +369,13 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
               {scheduledDate ? <label className="dispatch-field" htmlFor="dispatch-shift"><span>5. Horário</span><select id="dispatch-shift" required value={shift} onChange={(event) => setShift(event.target.value)}><option value="">Selecione o período</option>{Object.entries(shiftWindows).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label> : null}
             </div> : null}
             {selectedTechnician && scheduledDate && shift ? <p className="dispatch-final-review">Visita para <strong>{selectedTechnician.full_name}</strong> · <strong>{new Date(`${scheduledDate}T12:00:00`).toLocaleDateString("pt-BR")}</strong> · <strong>{shiftWindows[shift]?.label}</strong></p> : null}
-            <button type="submit" disabled={submitting || !selectedTechnician || !scheduledDate || !shift || (selectedTechnician.is_partner && !partnerWhatsapp)} className="dispatch-confirm-button">{submitting ? "Salvando agendamento…" : "Confirmar agendamento"}</button>
+            <button type="submit" disabled={submitting || !selectedTechnician || !scheduledDate || !shift || (selectedTechnician.is_partner && !partnerWhatsapp)} className="dispatch-confirm-button oneit-action oneit-action--primary">{submitting ? "Salvando agendamento…" : "Confirmar agendamento"}</button>
           </form>}
         </div>}
       </aside>
     </div>
 
-    <section className="dispatch-active-orders"><div><h2>Visitas agendadas e em campo</h2><Link href="/portal/routes" className="dispatch-secondary-link">Ver rotas</Link></div>{active.length ? <ul>{active.slice(0, 30).map((order) => { const ticket = tickets.find((item) => item.id === order.ticket_id); const technician = techniciansById.get(order.technician_id ?? ""); const detailHref = `/portal/tickets/${order.ticket_id}?orderId=${encodeURIComponent(order.id)}&from=field-service`; return <li key={order.id}><span><Link href={detailHref}>{order.order_number}</Link> · {ticket?.title ?? "Chamado associado"}<small>{technician?.full_name ?? "Técnico não identificado"} · {statusLabel[order.status] ?? order.status}</small></span><span><Link href={detailHref}>Abrir OS</Link><button type="button" onClick={() => void resendOrder(order)} disabled={resendingOrderId === order.id}>{resendingOrderId === order.id ? "Preparando…" : "Reenviar pelo WhatsApp"}</button></span></li>; })}</ul> : <p>Nenhuma visita agendada ou em campo agora.</p>}</section>
+    <section className="dispatch-active-orders"><div><h2>Visitas agendadas e em campo</h2><Link href="/portal/routes" className="dispatch-secondary-link oneit-action oneit-action--secondary">Ver rotas</Link></div>{active.length ? <ul>{active.slice(0, 30).map((order) => { const ticket = tickets.find((item) => item.id === order.ticket_id); const technician = techniciansById.get(order.technician_id ?? ""); const detailHref = `/portal/tickets/${order.ticket_id}?orderId=${encodeURIComponent(order.id)}&from=field-service`; return <li key={order.id}><span><Link href={detailHref}>{order.order_number}</Link> · {ticket?.title ?? "Chamado associado"}<small>{technician?.full_name ?? "Técnico não identificado"} · {statusLabel[order.status] ?? order.status}</small></span><span><Link href={detailHref} className="oneit-action oneit-action--secondary">Abrir OS</Link><button type="button" className="oneit-action oneit-action--secondary" onClick={() => void resendOrder(order)} disabled={resendingOrderId === order.id}>{resendingOrderId === order.id ? "Preparando…" : "Reenviar pelo WhatsApp"}</button></span></li>; })}</ul> : <p>Nenhuma visita agendada ou em campo agora.</p>}</section>
     <ScheduledOrderManagement orders={active} tickets={tickets} technicians={technicians} />
   </div>;
 }

@@ -43,11 +43,16 @@ const labels: Record<string, string> = {
 };
 
 function statusFor(ticket: Ticket) {
-  if (ticket.administrative_status === "CLOSED") return { label: "Encerrado", tone: "neutral" as const };
-  if (ticket.action_state.state === "VALIDATE_OS") return { label: "Aguardando validação", tone: "warning" as const };
-  if (ticket.action_state.state === "GENERATE_RTO") return { label: "RTO pendente", tone: "warning" as const };
-  if (ticket.action_state.state === "CLOSE_TICKET") return { label: "Aguardando encerramento", tone: "warning" as const };
-  return { label: labels[ticket.operational_status] ?? "Aberto", tone: "success" as const };
+  if (ticket.administrative_status === "CLOSED") return { label: "Encerrado", tone: "neutral" as const, style: "closed" };
+  if (ticket.action_state.state === "VALIDATE_OS") return { label: "Aguardando validação", tone: "warning" as const, style: "attention" };
+  if (ticket.action_state.state === "GENERATE_RTO") return { label: "RTO pendente", tone: "warning" as const, style: "attention" };
+  if (ticket.action_state.state === "CLOSE_TICKET") return { label: "Aguardando encerramento", tone: "warning" as const, style: "attention" };
+  if (ticket.operational_status === "CANCELLED") return { label: labels.CANCELLED, tone: "danger" as const, style: "cancelled" };
+  if (ticket.operational_status === "TECHNICALLY_COMPLETED") return { label: labels.TECHNICALLY_COMPLETED, tone: "success" as const, style: "completed" };
+  if (ticket.operational_status === "SCHEDULED") return { label: labels.SCHEDULED, tone: "info" as const, style: "scheduled" };
+  if (ticket.operational_status === "ASSIGNED") return { label: labels.ASSIGNED, tone: "info" as const, style: "assigned" };
+  if (["TRIAGE", "AWAITING_SCHEDULING"].includes(ticket.operational_status)) return { label: labels[ticket.operational_status], tone: "warning" as const, style: "attention" };
+  return { label: labels[ticket.operational_status] ?? "Aberto", tone: "neutral" as const, style: "new" };
 }
 
 export function TicketsTable({ tickets }: { tickets: Ticket[] }) {
@@ -66,7 +71,7 @@ export function TicketsTable({ tickets }: { tickets: Ticket[] }) {
       <div className="border-b border-[var(--oneit-line)] p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-900">Fila de chamados</h2>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600" aria-live="polite">
+          <span className="ticket-queue__count" aria-live="polite">
             {visible.length} de {tickets.length}
           </span>
         </div>
@@ -76,13 +81,13 @@ export function TicketsTable({ tickets }: { tickets: Ticket[] }) {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Pesquisar chamado, ServiceNow, solicitante ou polo"
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="oneit-control ticket-queue__search"
           />
           <select
             aria-label="Filtrar situação"
             value={status}
             onChange={(event) => setStatus(event.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="oneit-control ticket-queue__filter"
           >
             <option value="ALL">Todas as situações</option>
             <option value="Novo">Novos</option>
@@ -98,11 +103,11 @@ export function TicketsTable({ tickets }: { tickets: Ticket[] }) {
             <div className="ticket-selection-bar__identity">
               <span className="font-semibold text-slate-900">ServiceNow: {selected.servicenow_number ?? "não informado"}</span>
               <span className="text-xs text-slate-600">FSM: {selected.ticket_number}</span>
-              <OneitStatusBadge tone={statusFor(selected).tone}>{statusFor(selected).label}</OneitStatusBadge>
+              <OneitStatusBadge className={`ticket-status-badge ticket-status-badge--${statusFor(selected).style}`} tone={statusFor(selected).tone}>{statusFor(selected).label}</OneitStatusBadge>
             </div>
             <div className="ticket-selection-bar__actions">
               {selected.can_manage && ["NEW", "TRIAGE", "AWAITING_SCHEDULING", "SCHEDULED"].includes(selected.operational_status) ? (
-                <Link href={`/portal/tickets/${selected.id}/edit`} className="ticket-context-action">Editar chamado</Link>
+                <Link href={`/portal/tickets/${selected.id}/edit`} className="ticket-context-action oneit-action oneit-action--secondary">Editar chamado</Link>
               ) : null}
               {canCancel ? (
                 <form action={cancelTicket} onSubmit={(event) => {
@@ -114,7 +119,7 @@ export function TicketsTable({ tickets }: { tickets: Ticket[] }) {
                   <CancelTicketButton />
                 </form>
               ) : null}
-              <button type="button" onClick={() => setSelectedId(null)} className="ticket-context-action ticket-context-action--quiet">Limpar seleção</button>
+              <button type="button" onClick={() => setSelectedId(null)} className="ticket-context-action ticket-context-action--quiet oneit-action oneit-action--quiet">Limpar seleção</button>
             </div>
           </div>
         ) : null}
@@ -129,7 +134,7 @@ export function TicketsTable({ tickets }: { tickets: Ticket[] }) {
           ))}
         </ul>
       ) : (
-        <p className="p-8 text-center text-sm text-slate-500" role="status">Nenhum chamado corresponde aos filtros atuais.</p>
+        <p className="ticket-queue__empty" role="status">Nenhum chamado corresponde aos filtros atuais.</p>
       )}
     </section>
   );
@@ -138,7 +143,7 @@ export function TicketsTable({ tickets }: { tickets: Ticket[] }) {
 function CancelTicketButton() {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" disabled={pending} aria-busy={pending} className="oneit-button oneit-button--danger">
+    <button type="submit" disabled={pending} aria-busy={pending} className="oneit-button oneit-button--danger oneit-action oneit-action--danger">
       {pending ? "Cancelando chamado…" : "Cancelar chamado"}
     </button>
   );
@@ -159,7 +164,7 @@ function TicketRecord({ ticket, selected, onSelect }: { ticket: Ticket; selected
           onChange={onSelect}
           className="ticket-record__select"
         />
-        <OneitStatusBadge tone={current.tone}>{current.label}</OneitStatusBadge>
+        <OneitStatusBadge className={`ticket-status-badge ticket-status-badge--${current.style}`} tone={current.tone}>{current.label}</OneitStatusBadge>
         <div className="ticket-record__identity">
           <span className="ticket-record__eyebrow">Chamado ServiceNow</span>
           <Link className="ticket-record__servicenow" href={`/portal/tickets/${ticket.id}`}>
@@ -168,7 +173,7 @@ function TicketRecord({ ticket, selected, onSelect }: { ticket: Ticket; selected
           <span className="ticket-record__secondary">FSM: {ticket.ticket_number}</span>
           <span className="ticket-record__opened">{openingLabel(ticket.servicenow_opened_at)}</span>
         </div>
-        <div className="ticket-record__action"><TicketActions ticket={ticket} /></div>
+      <div className="ticket-record__action"><TicketActions ticket={ticket} /></div>
       </div>
 
       <div className="ticket-record__details">
@@ -218,7 +223,7 @@ function TicketVisit({ ticket }: { ticket: Ticket }) {
 function TicketActions({ ticket }: { ticket: Ticket }) {
   const action = ticket.action_state;
   if (action.state === "VIEW_RTO" && action.reportId && ticket.can_view_rto) {
-    return <a className="ticket-row-action ticket-row-action--view" href={`/api/field-service/rto?reportId=${encodeURIComponent(action.reportId)}&redirect=1`} target="_blank" rel="noreferrer">Ver RTO</a>;
+    return <a className="ticket-row-action ticket-row-action--view oneit-action oneit-action--secondary" href={`/api/field-service/rto?reportId=${encodeURIComponent(action.reportId)}&redirect=1`} target="_blank" rel="noreferrer">Ver RTO</a>;
   }
   if (action.state === "DATA_INCONSISTENT") {
     const missingRto = action.code === "CLOSED_TICKET_RTO_NOT_FOUND";
@@ -226,11 +231,11 @@ function TicketActions({ ticket }: { ticket: Ticket }) {
   }
   if (action.state === "VALIDATE_OS" || action.state === "GENERATE_RTO" || action.state === "CLOSE_TICKET") {
     const label = action.state === "VALIDATE_OS" ? "Validar OS" : action.state === "GENERATE_RTO" ? "Gerar RTO" : "Encerrar chamado";
-    return <Link className="ticket-row-action ticket-row-action--operational" href={reviewHref(action.orderId)}>{label}</Link>;
+    return <Link className="ticket-row-action ticket-row-action--operational oneit-action oneit-action--operational" href={reviewHref(action.orderId)}>{label}</Link>;
   }
-  if (action.state === "SCHEDULE_VISIT") return <Link className="ticket-row-action ticket-row-action--operational" href={`/portal/field-service?ticket=${encodeURIComponent(ticket.id)}`}>Agendar visita</Link>;
-  if (action.state === "OPEN_TICKET") return <Link className="ticket-row-action ticket-row-action--operational" href={`/portal/tickets/${encodeURIComponent(ticket.id)}`}>Acompanhar visita</Link>;
-  if (action.state === "VIEW_DETAILS") return <Link className="ticket-row-action ticket-row-action--view" href={`/portal/tickets/${encodeURIComponent(ticket.id)}`}>Ver chamado</Link>;
+  if (action.state === "SCHEDULE_VISIT") return <Link className="ticket-row-action ticket-row-action--operational oneit-action oneit-action--operational" href={`/portal/field-service?ticket=${encodeURIComponent(ticket.id)}`}>Agendar visita</Link>;
+  if (action.state === "OPEN_TICKET") return <Link className="ticket-row-action ticket-row-action--operational oneit-action oneit-action--operational" href={`/portal/tickets/${encodeURIComponent(ticket.id)}`}>Acompanhar visita</Link>;
+  if (action.state === "VIEW_DETAILS") return <Link className="ticket-row-action ticket-row-action--view oneit-action oneit-action--secondary" href={`/portal/tickets/${encodeURIComponent(ticket.id)}`}>Ver chamado</Link>;
   return null;
 }
 

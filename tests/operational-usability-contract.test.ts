@@ -13,9 +13,10 @@ describe("contratos de interface dos fluxos operacionais", () => {
 
   it("mantém a comunicação separada da confirmação da visita salva", () => {
     const source = read("src/app/(portal)/portal/field-service/dispatch-workspace.tsx");
-    expect(source).toContain("Confirme o envio no WhatsApp");
-    expect(source).toContain("Visita agendada, mas o técnico não possui telefone válido");
-    expect(source).toContain("Abrir o WhatsApp manualmente");
+    expect(source).toContain("o envio só será considerado concluído após confirmação no WhatsApp");
+    expect(source).toContain("O técnico não possui telefone válido para WhatsApp");
+    expect(source).toContain("Abrir WhatsApp");
+    expect(source).toContain("Copiar mensagem");
   });
 
   it("mantém apenas a atualização da barra de filtros e preserva o recorte na URL", () => {
