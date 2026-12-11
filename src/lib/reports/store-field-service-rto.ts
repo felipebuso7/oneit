@@ -24,6 +24,21 @@ export async function storeFieldServiceRtoPdf(supabase: SupabaseClient, reportId
     .single();
   const snapshot = report ? fieldServiceRtoSnapshotSchema.safeParse(report.snapshot) : null;
   if (error || !report || !snapshot?.success) throw new Error("RTO_SNAPSHOT_UNAVAILABLE");
+  const { data: closure, error: closureError } = await supabase
+    .from("field_service_ticket_closures")
+    .select("id")
+    .eq("report_id", report.id)
+    .maybeSingle();
+  if (closureError) throw new Error("RTO_CLOSURE_STATE_UNAVAILABLE");
+  if (closure) {
+    // Closed RTOs are frozen in the database. Always serve their saved file,
+    // even if the current PDF template has changed; never regenerate history.
+    if (!report.storage_path) throw new Error("RTO_CLOSED_FILE_UNAVAILABLE");
+    const storage = createStorageAdmin("ticket-reports");
+    const { data: signed } = await storage.createSignedUrl(report.storage_path, 300);
+    if (!signed?.signedUrl) throw new Error("RTO_DOWNLOAD_UNAVAILABLE");
+    return { reportId: report.id, downloadUrl: signed.signedUrl };
+  }
   const hasApprovedTravelDistances = snapshot.data.distance_one_way_km != null
     && snapshot.data.estimated_return_km != null
     && snapshot.data.estimated_total_km != null;
