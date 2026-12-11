@@ -1,5 +1,5 @@
 import { TicketCreateFlow } from "@/components/tickets/ticket-create-flow";
-import { loadTicketFieldProgress } from "@/lib/field-service/ticket-progress-query";
+import { loadTicketActionStates } from "@/lib/field-service/ticket-progress-query";
 import { TicketsTable } from "@/components/tickets/tickets-table";
 import { requireUser } from "@/lib/auth/current-user";
 import { listAvailableCustomers } from "@/lib/customers/queries";
@@ -11,6 +11,15 @@ type PageProps = { searchParams: Promise<{ message?: string }> };
 export default async function TicketsPage({ searchParams }: PageProps) {
   const [{ supabase, user }, organizations, customers, { message }] = await Promise.all([requireUser(), listAvailableOrganizations(), listAvailableCustomers(), searchParams]);
   const organizationIds = organizations.map((item) => item.id);
+  const { data: roles } = organizationIds.length
+    ? await supabase.from("user_roles").select("organization_id, role").eq("user_id", user.id).in("organization_id", organizationIds).in("role", ["SUPER_ADMIN", "ORG_ADMIN", "DISPATCHER", "MANAGER", "FINANCE"])
+    : { data: [] };
+  const managementOrganizations = new Set((roles ?? []).filter((role) => role.role !== "FINANCE").map((role) => role.organization_id));
+  const masterOrganizations = new Set((roles ?? []).filter((role) => role.role === "SUPER_ADMIN").map((role) => role.organization_id));
+  const scheduleOrganizations = new Set((roles ?? []).filter((role) => ["SUPER_ADMIN", "ORG_ADMIN", "DISPATCHER", "MANAGER"].includes(role.role)).map((role) => role.organization_id));
+  const inspectReviewOrganizations = new Set((roles ?? []).filter((role) => ["SUPER_ADMIN", "ORG_ADMIN", "DISPATCHER", "MANAGER"].includes(role.role)).map((role) => role.organization_id));
+  const validateOrganizations = new Set((roles ?? []).filter((role) => ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER"].includes(role.role)).map((role) => role.organization_id));
+  const rtoOrganizations = new Set((roles ?? []).filter((role) => ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER", "FINANCE"].includes(role.role)).map((role) => role.organization_id));
   const [{ data: contracts }, { data: slaPolicies }, { data: locations }, { data: categories }, { data: collaborators }, { data: requesterEmails }, { data: departments }, ticketResult] = await Promise.all([
     organizationIds.length ? supabase.from("contracts").select("id, organization_id, customer_id, code, name").in("organization_id", organizationIds).eq("active", true).order("name") : Promise.resolve({ data: [] }),
     organizationIds.length ? supabase.from("service_level_policies").select("id, organization_id, contract_id, priority, response_minutes, resolution_minutes, ola_minutes, name, duration_value, duration_unit").in("organization_id", organizationIds).eq("active", true).order("priority") : Promise.resolve({ data: [] }),
@@ -47,22 +56,17 @@ export default async function TicketsPage({ searchParams }: PageProps) {
   const technicianIds = [...new Set((tickets ?? []).map((ticket) => ticket.assigned_technician_id).filter(Boolean))];
   const { data: technicians } = technicianIds.length ? await supabase.from("technicians").select("id,full_name").in("id", technicianIds) : { data: [] };
   const technicianById = new Map((technicians ?? []).map((technician) => [technician.id, technician.full_name]));
-  const fieldProgressByTicket = await loadTicketFieldProgress(supabase, tickets ?? []);
+  const actionStateByTicket = await loadTicketActionStates(supabase, tickets ?? [], { canScheduleOrganizations: scheduleOrganizations, canInspectReviewOrganizations: inspectReviewOrganizations, canValidateOrganizations: validateOrganizations, canViewRtoOrganizations: rtoOrganizations });
   const ticketIds = (tickets ?? []).map((ticket) => ticket.id);
   const { data: serviceLevels } = ticketIds.length ? await supabase.from("ticket_service_levels").select("ticket_id,resolution_due_at").in("ticket_id", ticketIds) : { data: [] };
   const levelByTicketId = new Map((serviceLevels ?? []).map((level) => [level.ticket_id, level.resolution_due_at]));
 
-  const { data: roles } = organizationIds.length
-    ? await supabase.from("user_roles").select("organization_id, role").eq("user_id", user.id).in("organization_id", organizationIds).in("role", ["SUPER_ADMIN", "ORG_ADMIN", "DISPATCHER", "MANAGER"])
-    : { data: [] };
-  const managementOrganizations = new Set((roles ?? []).map((role) => role.organization_id));
-  const masterOrganizations = new Set((roles ?? []).filter((role) => role.role === "SUPER_ADMIN").map((role) => role.organization_id));
   const requesterById = new Map((collaborators ?? []).map((requester) => [`${requester.organization_id}:${requester.id}`, requester.full_name]));
   const customerById = new Map(customers.map((customer) => [customer.id, customer.name]));
   const locationById = new Map((locations ?? []).map((location) => [location.id, location]));
 
   return <section className="oneit-page-shell mx-auto max-w-6xl p-5 sm:p-8"><div className="oneit-page-heading-row"><OneitPageHeader eyebrow="Operação" title="Chamados" description="Acompanhe a fila e abra solicitações pelo catálogo de serviços." /><TicketCreateFlow organizations={organizations} customers={customers} contracts={contracts ?? []} slaPolicies={slaPolicies ?? []} locations={locations ?? []} categories={categories ?? []} subcategories={subcategories ?? []} offerings={offerings ?? []} collaborators={collaborators ?? []} requesterEmails={requesterEmails ?? []} departments={departments ?? []} /></div>{message ? <p role="status" className="mt-4 rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">{message}</p> : null}{ticketsError ? <p role="alert" className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">A fila não pôde ser carregada pelo banco de dados. Nenhum chamado foi descartado; atualize a tela ou verifique sua organização e permissão.</p> : null}
     <div className="mt-4 flex justify-end"><a href="/api/tickets/export" className="oneit-btn oneit-btn--secondary">Exportar chamados encerrados (CSV)</a></div>
-    <TicketsTable tickets={(tickets ?? []).map((ticket) => ({ ...ticket, requester_name: requesterById.get(`${ticket.organization_id}:${ticket.requester_collaborator_id}`) ?? null, can_manage: managementOrganizations.has(ticket.organization_id), is_master: masterOrganizations.has(ticket.organization_id), technician_name: ticket.assigned_technician_id ? technicianById.get(ticket.assigned_technician_id) ?? "Técnico não encontrado" : null, field_progress: fieldProgressByTicket.get(ticket.id) ?? null, customer_name: customerById.get(ticket.customer_id) ?? "Cliente não identificado", location_region: [locationById.get(ticket.location_id)?.city, locationById.get(ticket.location_id)?.state_code].filter(Boolean).join(" · "), location_name: locationById.get(ticket.location_id)?.name ?? "Local não informado", resolution_due_at: levelByTicketId.get(ticket.id) ?? null }))} />
+    <TicketsTable tickets={(tickets ?? []).map((ticket) => ({ ...ticket, requester_name: requesterById.get(`${ticket.organization_id}:${ticket.requester_collaborator_id}`) ?? null, can_manage: managementOrganizations.has(ticket.organization_id), can_view_rto: rtoOrganizations.has(ticket.organization_id), is_master: masterOrganizations.has(ticket.organization_id), technician_name: ticket.assigned_technician_id ? technicianById.get(ticket.assigned_technician_id) ?? "Técnico não encontrado" : null, action_state: actionStateByTicket.get(ticket.id) ?? { state: "ACTION_UNAVAILABLE" as const, code: "ACTION_STATE_NOT_LOADED" }, customer_name: customerById.get(ticket.customer_id) ?? "Cliente não identificado", location_region: [locationById.get(ticket.location_id)?.city, locationById.get(ticket.location_id)?.state_code].filter(Boolean).join(" · "), location_name: locationById.get(ticket.location_id)?.name ?? "Local não informado", resolution_due_at: levelByTicketId.get(ticket.id) ?? null }))} />
   </section>;
 }
