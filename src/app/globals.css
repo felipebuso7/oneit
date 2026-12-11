@@ -339,32 +339,35 @@ body {
   white-space: nowrap;
 }
 .ticket-queue { container: tickets / inline-size; }
-.ticket-queue-desktop { display: none; }
-
-@container tickets (min-width: 57rem) {
-  .ticket-queue-cards { display: none; }
-  .ticket-queue-desktop { display: block; }
-}
-
-.ticket-queue-select { width: 2rem; }
-.ticket-queue-status { width: 11%; }
-.ticket-queue-reference { width: 15%; }
-.ticket-queue-requester { width: 20%; }
-.ticket-queue-technician { width: 11%; }
-.ticket-queue-visit { width: 12%; }
-.ticket-queue-action { width: 8.5rem; }
-
-.ticket-queue-table { font-size: .8125rem; line-height: 1.4; }
-[data-oneit-data-table].ticket-queue-table :is(th, td) { padding: 8px; }
-[data-oneit-data-table].ticket-queue-table th { white-space: normal; }
-.ticket-queue-table td .text-sm { font-size: inherit; line-height: inherit; }
-.ticket-queue-table td .text-xs { font-size: .75rem; line-height: inherit; }
-.ticket-queue-table td > .space-y-1 > * + * { margin-block-start: 2px; }
-.ticket-queue-table :is(th, td):last-child,
-.ticket-queue-table td:last-child a {
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
+.ticket-record-list { margin: 0; list-style: none; padding: 0; }
+.ticket-record-list > li + li { border-top: 1px solid var(--oneit-line); }
+.ticket-record { padding: 16px 20px; transition: background-color 120ms ease; }
+.ticket-record:hover { background: var(--oneit-surface-muted); }
+.ticket-record--selected { background: var(--oneit-brand-100); box-shadow: inset 3px 0 0 var(--oneit-brand-700); }
+.ticket-record__header { display: grid; grid-template-columns: 24px auto minmax(0, 1fr) auto; align-items: start; gap: 12px; }
+.ticket-record__select { width: 18px; height: 18px; margin-top: 8px; accent-color: var(--oneit-brand-700); }
+.ticket-record__identity { display: grid; min-width: 0; gap: 2px; }
+.ticket-record__eyebrow, .ticket-record__field-label { color: var(--oneit-muted); font-size: .6875rem; font-weight: 600; line-height: 1.3; }
+.ticket-record__servicenow { width: fit-content; max-width: 100%; color: var(--oneit-brand-700); font-size: 1rem; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ticket-record__servicenow:hover { text-decoration: underline; }
+.ticket-record__secondary, .ticket-record__opened { color: var(--oneit-muted); font-size: .75rem; line-height: 1.4; overflow-wrap: anywhere; }
+.ticket-record__action { justify-self: end; padding-top: 4px; }
+.ticket-record__details { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 14px 0 0 36px; }
+.ticket-record__field { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; color: var(--oneit-text-primary); font-size: .8125rem; line-height: 1.4; overflow-wrap: anywhere; }
+.ticket-record__requester { color: var(--oneit-text-primary); font-size: .875rem; font-weight: 600; }
+.ticket-record__service-title { display: -webkit-box; overflow: hidden; color: var(--oneit-text-primary); font-weight: 600; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ticket-record__service-title:hover { text-decoration: underline; }
+.ticket-record__inline-label { color: var(--oneit-muted); }
+.ticket-record__visit { display: flex; flex-direction: column; }
+.ticket-row-action, .ticket-context-action { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; border: 1px solid var(--oneit-line); border-radius: 6px; background: var(--oneit-surface); padding: 6px 10px; color: var(--oneit-text-primary); font-size: .75rem; font-weight: 600; line-height: 1.25; text-align: center; text-decoration: none; white-space: nowrap; }
+.ticket-row-action:hover, .ticket-context-action:hover { background: var(--oneit-surface-muted); }
+.ticket-row-action:focus-visible, .ticket-context-action:focus-visible, .ticket-record__select:focus-visible { outline: 2px solid var(--oneit-brand-700); outline-offset: 2px; }
+.ticket-row-action--operational { border-color: var(--oneit-brand-700); color: var(--oneit-brand-700); }
+.ticket-row-action--view { color: var(--oneit-muted); }
+.ticket-row-diagnostic { display: inline-flex; min-height: 36px; align-items: center; border-radius: 6px; background: #fffbeb; padding: 6px 10px; color: #92400e; font-size: .75rem; font-weight: 600; }
+.ticket-selection-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; border-top: 1px solid var(--oneit-line); padding-top: 12px; }
+.ticket-selection-bar__identity, .ticket-selection-bar__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ticket-context-action--quiet { border-color: transparent; background: transparent; color: var(--oneit-muted); }
 [data-oneit-data-table] tbody tr {
   border-top: 1px solid color-mix(in srgb, var(--oneit-line) 75%, transparent);
   transition: background-color 120ms ease;
@@ -373,6 +376,24 @@ body {
 [data-oneit-data-table] tbody tr:focus-within { background: var(--oneit-brand-100); }
 [data-oneit-data-table] td { padding-block: 12px; vertical-align: middle; }
 [data-oneit-data-table] :is(td, th)[data-numeric] { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  .ticket-record__details { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+}
+
+@media (max-width: 560px) {
+  .ticket-record { padding: 14px 12px; }
+  .ticket-record__header { grid-template-columns: 20px minmax(0, 1fr); gap: 8px 10px; }
+  .ticket-record__select { grid-column: 1; grid-row: 1; }
+  .ticket-record__header > [data-oneit-status] { grid-column: 2; grid-row: 1; justify-self: start; }
+  .ticket-record__identity { grid-column: 2; grid-row: 2; }
+  .ticket-record__action { grid-column: 2; grid-row: 3; justify-self: start; padding-top: 0; }
+  .ticket-record__details { grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 12px 0 0 30px; }
+  .ticket-selection-bar { align-items: stretch; }
+  .ticket-selection-bar__identity, .ticket-selection-bar__actions { width: 100%; }
+  .ticket-selection-bar__actions > *, .ticket-selection-bar__actions form, .ticket-selection-bar__actions form button { flex: 1 1 auto; }
+  .ticket-selection-bar__actions form button { width: 100%; }
+}
 
 @media (max-width: 900px) {
   [data-oneit-data-table] {

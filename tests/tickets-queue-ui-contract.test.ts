@@ -16,16 +16,41 @@ describe("tickets queue UI contract", () => {
     expect(source).toContain('aria-label="Pesquisar chamados"');
     expect(source).toContain('aria-label="Filtrar situação"');
     expect(source).toContain("Todas as situações");
-    expect(source).toContain("ticket-queue-action");
-    expect(source).toContain("data-oneit-data-table");
+    expect(source).toContain('aria-label="Chamados encontrados"');
+    expect(source).toContain('aria-label={`Chamado ServiceNow');
+    expect(source).toContain("ticket-record__servicenow");
+    expect(source).toContain("ticket-record__secondary");
+    expect(source).toContain('label="Solicitante"');
+    expect(source).toContain('label="Polo"');
+    expect(source).toContain('label="Serviço"');
+    expect(source).toContain('label="Atendimento"');
   });
 
   it("keeps the operational actions visible without breaking row layout", () => {
-    expect(source).toContain("Agendar visita →");
+    expect(source).toContain("Agendar visita");
     expect(source).toContain('action.state === "VIEW_RTO"');
     expect(source).toContain('action.state === "VALIDATE_OS"');
-    expect(source).toContain("Acompanhar visita →");
+    expect(source).toContain("Acompanhar visita");
+    expect(source).toContain("ticket-row-action--operational");
+    expect(source).toContain("ticket-row-action--view");
     expect(source).toContain("Nenhum chamado corresponde aos filtros atuais.");
+  });
+
+  it("prioritizes the ServiceNow number and keeps FSM as a secondary identifier", () => {
+    const identity = source.slice(source.indexOf("function TicketRecord"), source.indexOf("function InfoField"));
+    expect(identity).toContain("Chamado ServiceNow");
+    expect(identity).toContain("ticket.servicenow_number");
+    expect(identity).toContain("FSM: {ticket.ticket_number}");
+    expect(identity).toContain("Solicitante");
+    expect(identity).toContain("Empresa");
+    expect(identity).toContain("Polo");
+  });
+
+  it("keeps cancellation contextual and presents the action accurately", () => {
+    expect(source).toContain("canOfferTicketCancellation(selected)");
+    expect(source).toContain('aria-label="Ações do chamado selecionado"');
+    expect(source).toContain("Cancelar chamado");
+    expect(source).not.toContain("Excluir chamado");
   });
 
   it("renders only the state selected by the server-side persisted context", () => {
