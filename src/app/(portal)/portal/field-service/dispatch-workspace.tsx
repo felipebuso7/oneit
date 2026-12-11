@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { fieldStage, isInField } from "@/domain/dashboard/field-stage";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { isShareableAccessLink, whatsappRecipient } from "@/lib/field-service/dispatch-sharing";
 import { buildWhatsAppMessage, buildWhatsAppUrl } from "@/lib/field-service/whatsapp-message";
 import { ScheduledOrderManagement } from "@/components/field-service/scheduled-order-management";
 
-type Ticket = { id: string; organization_id: string; customer_id: string; location_id: string; ticket_number: string; title: string; priority: number; operational_status: string; opened_at: string; requester_contact_name?: string | null; requester_contact_phone?: string | null };
+type Ticket = { id: string; organization_id: string; customer_id: string; customer_name?: string | null; location_id: string; ticket_number: string; servicenow_number?: string | null; title: string; priority: number; operational_status: string; opened_at: string; requester_contact_name?: string | null; requester_contact_phone?: string | null };
 type Order = { id: string; organization_id: string; ticket_id: string; order_number: string; status: string; technician_id: string | null; scheduled_at: string | null; partner_whatsapp?: string | null; partner_order_number?: string | null };
 type Technician = { id: string; organization_id: string; full_name: string; phone?: string | null; mobile?: string | null; status: string; base_city: string | null; active: boolean; is_partner?: boolean };
 type Location = { id: string; organization_id: string; customer_id: string; name: string; street: string | null; street_number: string | null; complement?: string | null; district?: string | null; postal_code?: string | null; city: string; state_code: string | null; active: boolean };
@@ -16,14 +16,15 @@ type LocationContact = { id: string; location_id: string; name: string; phone: s
 
 type Review = { id: string; organization_id: string; service_order_id: string; status: string };
 type Props = { tickets: Ticket[]; orders: Order[]; technicians: Technician[]; locations: Location[]; locationContacts: LocationContact[]; pendingReviews: Review[]; unlinkedTechnicians: number; unavailableTechnicians: number; initialTicketId?: string };
-type DispatchSummary = { ticket: Ticket; technician: Technician; location: Location | undefined; contact: LocationContact | undefined; date: string; shift: string; accessUrl: string | null; accessCode: string | null };
+type DispatchSummary = { ticket: Ticket; technician: Technician; location: Location | undefined; contact: LocationContact | undefined; date: string; shift: string; accessUrl: string | null; accessCode: string | null; dispatchId: string; scheduleId: string };
+type DispatchDiagnostic = { phase: string; endpoint: string; httpStatus: number | null; code: string; message: string };
+const dispatchSteps = ["Selecionar chamado", "Conferir dados", "Escolher técnico", "Escolher data", "Escolher horário", "Confirmar agendamento", "Enviar ou copiar mensagem"];
 
 const dispatchable = new Set(["NEW", "TRIAGE", "AWAITING_SCHEDULING", "SCHEDULED", "ASSIGNED"]);
 const activeStatuses = new Set(["DISPATCHED", "TRAVELING", "CHECKED_IN", "IN_SERVICE"]);
 const statusLabel: Record<string, string> = { DISPATCHED: "Agendada", TRAVELING: "Em deslocamento", CHECKED_IN: "No local", IN_SERVICE: "Em atendimento", COMPLETED: "Aguardando validação", VALIDATED: "Validada" };
 const ticketStatusLabel: Record<string, string> = { NEW: "Aberto", TRIAGE: "Em triagem", AWAITING_SCHEDULING: "Aguardando despacho", SCHEDULED: "Agendado", ASSIGNED: "Atribuído" };
 const technicianStatusLabel: Record<string, string> = { AVAILABLE: "Disponível", UNAVAILABLE: "Indisponível", BUSY: "Em atendimento", ON_LEAVE: "Em afastamento" };
-const pendingTicketStatuses = new Set(["NEW", "TRIAGE", "AWAITING_SCHEDULING"]);
 const shiftWindows: Record<string, { label: string; start: number; end: number }> = { MORNING: { label: "Manhã · 08:00–12:00", start: 8, end: 12 }, AFTERNOON: { label: "Tarde · 13:00–18:00", start: 13, end: 18 }, NIGHT: { label: "Noite · 19:00–22:00", start: 19, end: 22 } };
 const dispatchErrors: Record<string, string> = {
   SCHEDULE_CONFLICT: "O técnico já possui atendimento nesse horário. Escolha outra janela.",
@@ -38,13 +39,18 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const [selectedId, setSelectedId] = useState<string | null>(initialTicketId ?? null);
   const [search, setSearch] = useState("");
   const [technicianId, setTechnicianId] = useState("");
-  const [locationId, setLocationId] = useState("");
+  const [locationId, setLocationId] = useState(() => initialTicketId ? tickets.find((ticket) => ticket.id === initialTicketId)?.location_id ?? "" : "");
   const [scheduledDate, setScheduledDate] = useState("");
   const [shift, setShift] = useState("");
   const [partnerWhatsapp, setPartnerWhatsapp] = useState("");
   const [partnerOrderNumber, setPartnerOrderNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [diagnostic, setDiagnostic] = useState<DispatchDiagnostic | null>(null);
+  const [detailsConfirmed, setDetailsConfirmed] = useState(false);
+  const [whatsappMessage, setWhatsappMessage] = useState("");
+  const [copyFallback, setCopyFallback] = useState(false);
+  const [communicationStatus, setCommunicationStatus] = useState<"pending" | "opened" | "copied">("pending");
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
   const [lastDispatch, setLastDispatch] = useState<DispatchSummary | null>(null);
   const [resendingOrderId, setResendingOrderId] = useState<string | null>(null);
@@ -57,35 +63,60 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
   const selected = waiting.find((ticket) => ticket.id === selectedId);
   const options = selected ? technicians.filter((technician) => technician.organization_id === selected.organization_id) : [];
   const allSelectedOrganizationTechnicians = selected ? technicians.filter((technician) => technician.organization_id === selected.organization_id) : [];
-  const filtered = waiting.filter((ticket) => `${ticket.ticket_number} ${ticket.title} ${locationsById.get(ticket.location_id)?.city ?? ""}`.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR")));
-  useEffect(() => {
-    if (!locationId && selected) setLocationId(selected.location_id);
-  }, [locationId, selected]);
+  const filtered = waiting.filter((ticket) => `${ticket.servicenow_number ?? ""} ${ticket.ticket_number} ${ticket.title} ${ticket.requester_contact_name ?? ""} ${ticket.customer_name ?? ""} ${locationsById.get(ticket.location_id)?.name ?? ""} ${locationsById.get(ticket.location_id)?.city ?? ""}`.toLocaleLowerCase("pt-BR").includes(search.toLocaleLowerCase("pt-BR")));
   const selectedTechnician = techniciansById.get(technicianId);
   const nextOrders = orders.filter((order) => order.technician_id === technicianId && activeStatuses.has(order.status) && order.scheduled_at).sort((a, b) => Date.parse(a.scheduled_at!) - Date.parse(b.scheduled_at!));
-  const nextAction = !selected
-    ? { title: "Selecione um chamado", description: "Escolha um atendimento na fila para iniciar o planejamento." }
-    : !selectedTechnician
-      ? { title: "Escolha o técnico", description: "A disponibilidade final será verificada no despacho." }
-      : !scheduledDate || !shift
-        ? { title: "Defina data e horário", description: "Informe a janela em que o técnico deve atender." }
-        : { title: "Agende e comunique", description: "Revise os dados e confirme para criar a visita." };
+  const currentStep = lastDispatch ? 6 : !selected ? 0 : !detailsConfirmed ? 1 : !selectedTechnician ? 2 : !scheduledDate ? 3 : !shift ? 4 : 5;
+  const nextAction = lastDispatch
+    ? { title: "Envie ou copie a mensagem", description: "O agendamento já está persistido. A comunicação é uma etapa separada." }
+    : !selected
+      ? { title: "Selecione um chamado", description: "A fila mostra apenas chamados elegíveis para despacho." }
+      : !detailsConfirmed
+        ? { title: "Confira os dados do chamado", description: "Verifique solicitante, empresa, local e serviço antes de seguir." }
+        : !selectedTechnician
+          ? { title: "Escolha o técnico", description: "A disponibilidade final será verificada ao confirmar o agendamento." }
+          : !scheduledDate
+            ? { title: "Escolha a data", description: "Informe o dia da visita." }
+            : !shift
+              ? { title: "Escolha o horário", description: "Selecione o período de atendimento." }
+              : { title: "Confirme o agendamento", description: "A visita será salva antes de preparar o WhatsApp." };
 
   function choose(ticket: Ticket) {
     setSelectedId(ticket.id);
+    setLastDispatch(null);
     setTechnicianId("");
     setLocationId(ticket.location_id);
     setScheduledDate("");
     setShift("");
     setPartnerWhatsapp("");
     setPartnerOrderNumber("");
+    setDetailsConfirmed(false);
+    setDiagnostic(null);
     setMessage("");
     setWhatsappUrl(null);
+    setWhatsappMessage("");
+    setCopyFallback(false);
+    setCommunicationStatus("pending");
+  }
+
+  function clearSelection() {
+    setSelectedId(null);
+    setTechnicianId("");
+    setLocationId("");
+    setScheduledDate("");
+    setShift("");
+    setPartnerWhatsapp("");
+    setPartnerOrderNumber("");
+    setDetailsConfirmed(false);
+    setDiagnostic(null);
+    setMessage("");
   }
 
   async function dispatch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     if (!selected) { setMessage("Selecione um chamado na fila antes de agendar."); return; }
+    if (!detailsConfirmed) { setMessage("Confira os dados do chamado antes de agendar."); return; }
     if (!selectedTechnician || !technicianId) { setMessage("Selecione um técnico ativo para continuar."); return; }
     if (!locationId) { setMessage("O chamado não possui um polo/localidade válido. Corrija o local antes de agendar."); return; }
     if (!scheduledDate) { setMessage("Informe a data agendada."); return; }
@@ -103,6 +134,9 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     }
     setSubmitting(true);
     setMessage("");
+    setDiagnostic(null);
+    let currentPhase = "Salvar agendamento";
+    let currentEndpoint = "POST /api/field-service/dispatch";
     try {
       const response = await fetch("/api/field-service/dispatch", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -118,69 +152,107 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
           partnerOrderNumber: selectedTechnician.is_partner ? partnerOrderNumber : null,
         }),
       });
+      const result = await response.json().catch(() => null) as {
+        success?: boolean;
+        persisted?: boolean;
+        dispatchId?: string;
+        scheduleId?: string;
+        code?: string;
+        dispatch?: { service_order_id?: string; route_stop_id?: string; order_number?: string };
+      } | null;
       if (!response.ok) {
-        const result = await response.json() as { code?: string };
-        setMessage(dispatchErrors[result.code ?? ""] ?? `Despacho não concluído (${result.code ?? "erro desconhecido"}). Atualize a fila e tente novamente.`);
+        const code = result?.code ?? "EMPTY_OR_INVALID_RESPONSE";
+        const errorMessage = dispatchErrors[code] ?? `O servidor não confirmou o agendamento (${code}). Atualize a fila antes de tentar novamente.`;
+        setDiagnostic({ phase: "Salvar agendamento", endpoint: currentEndpoint, httpStatus: response.status, code, message: errorMessage });
+        setMessage(errorMessage);
         return;
       }
-      const result = await response.json() as { dispatch?: { service_order_id?: string; order_number?: string } };
+      const dispatchId = result?.dispatchId ?? result?.dispatch?.service_order_id;
+      const scheduleId = result?.scheduleId ?? result?.dispatch?.route_stop_id;
+      if (result?.success !== true || result.persisted !== true || !dispatchId || !scheduleId || !result.dispatch?.service_order_id) {
+        const code = result ? "PERSISTENCE_CONFIRMATION_INCOMPLETE" : "EMPTY_OR_INVALID_RESPONSE";
+        const errorMessage = "O servidor não confirmou todos os dados do agendamento. Atualize a fila e confira a OS antes de tentar novamente.";
+        setDiagnostic({ phase: "Confirmar persistência", endpoint: currentEndpoint, httpStatus: response.status, code, message: errorMessage });
+        setMessage(errorMessage);
+        return;
+      }
       const dispatchedTicket = selected;
       const dispatchedTechnician = selectedTechnician;
       const dispatchedLocation = locationsById.get(locationId);
       const dispatchedContact = contactsByLocationId.get(locationId);
+      const confirmedDispatch: DispatchSummary = {
+        ticket: dispatchedTicket,
+        technician: dispatchedTechnician,
+        location: dispatchedLocation,
+        contact: dispatchedContact,
+        date: scheduledDate,
+        shift,
+        accessUrl: null,
+        accessCode: null,
+        dispatchId,
+        scheduleId,
+      };
+      setLastDispatch(confirmedDispatch);
+      setWhatsappUrl(null);
+      setWhatsappMessage("");
+      setCopyFallback(false);
+      setCommunicationStatus("pending");
       let accessUrl: string | null = null;
       let accessCode: string | null = null;
-      if (result.dispatch?.service_order_id) {
-        try {
-          const accessResponse = await fetch("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: result.dispatch.service_order_id, validForMinutes: 480 }) });
-          const accessPayload = await accessResponse.json().catch(() => ({})) as { access?: { token?: string; code?: string } };
-          if (accessResponse.ok && accessPayload.access?.token && accessPayload.access.code) {
-            accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(accessPayload.access.token)}&code=${encodeURIComponent(accessPayload.access.code)}`;
-            accessCode = accessPayload.access.code;
-          }
-        } catch { /* O despacho já foi persistido; a geração do acesso pode ser refeita pelo gestor. */ }
+      currentPhase = "Preparar acesso do técnico";
+      currentEndpoint = "POST /api/field-service/partner/access";
+      try {
+        const accessResponse = await fetch("/api/field-service/partner/access", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ serviceOrderId: dispatchId, validForMinutes: 480 }) });
+        const accessPayload = await accessResponse.json().catch(() => ({})) as { access?: { token?: string; code?: string }; code?: string };
+        if (accessResponse.ok && accessPayload.access?.token && accessPayload.access.code) {
+          accessUrl = `${window.location.origin}/field-service/partner/access#token=${encodeURIComponent(accessPayload.access.token)}&code=${encodeURIComponent(accessPayload.access.code)}`;
+          accessCode = accessPayload.access.code;
+        } else {
+          setDiagnostic({ phase: currentPhase, endpoint: currentEndpoint, httpStatus: accessResponse.status, code: accessPayload.code ?? "PARTNER_ACCESS_UNAVAILABLE", message: "O agendamento foi salvo, mas não foi possível gerar o acesso seguro do técnico. Gere o acesso pela OS antes de enviar a mensagem." });
+        }
+      } catch {
+        setDiagnostic({ phase: currentPhase, endpoint: currentEndpoint, httpStatus: null, code: "PARTNER_ACCESS_NETWORK_ERROR", message: "O agendamento foi salvo, mas houve uma falha de conexão ao gerar o acesso seguro. Gere o acesso pela OS antes de enviar a mensagem." });
       }
       if (!accessUrl || !isShareableAccessLink(accessUrl)) {
-        setMessage("A visita foi registrada, mas o link público seguro não foi gerado. Não foi aberto um link autenticado por engano; gere um novo acesso antes de comunicar o técnico.");
+        setMessage("Agendamento confirmado e persistido. O link seguro não foi preparado; gere um novo acesso à OS antes de comunicar o técnico.");
+        setSelectedId(null);
         router.refresh();
         return;
       }
       const recipient = whatsappRecipient(dispatchedTechnician.is_partner ? normalizedPartnerWhatsapp : (dispatchedTechnician.phone || dispatchedTechnician.mobile || ""));
+      const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
+      const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, customer: dispatchedTicket.customer_name, unit: dispatchedLocation?.name, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
+      setWhatsappMessage(body);
+      setLastDispatch({ ...confirmedDispatch, accessUrl, accessCode });
       if (recipient) {
-        const address = dispatchedLocation ? `${dispatchedLocation.name} · ${[dispatchedLocation.street, dispatchedLocation.street_number, dispatchedLocation.complement, dispatchedLocation.district, dispatchedLocation.postal_code, dispatchedLocation.city, dispatchedLocation.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-        const body = buildWhatsAppMessage({ technicianName: dispatchedTechnician.full_name, ticketNumber: dispatchedTicket.ticket_number, orderNumber: result.dispatch?.order_number ?? dispatchedTicket.ticket_number, partnerOrderNumber: partnerOrderNumber || null, requesterName: dispatchedTicket.requester_contact_name, requesterPhone: dispatchedTicket.requester_contact_phone, address, scheduledAt: plannedStartAt.toISOString(), description: dispatchedTicket.title, accessUrl });
         const url = buildWhatsAppUrl(recipient, body);
         setWhatsappUrl(url);
-        window.open(url, "_blank", "noopener,noreferrer");
-        setMessage(`Visita agendada para ${dispatchedTechnician.full_name}. Confirme o envio no WhatsApp. Se a conversa não abrir, use o link abaixo.`);
+        setMessage(`Agendamento confirmado no servidor para ${dispatchedTechnician.full_name}. A mensagem está pronta; escolha abrir o WhatsApp ou copiá-la.`);
       } else {
-        setMessage("Visita agendada, mas o técnico não possui telefone válido cadastrado para WhatsApp.");
+        setMessage("Agendamento confirmado no servidor. O técnico não possui telefone válido para WhatsApp; copie a mensagem e encaminhe pelo canal adequado.");
       }
-      setLastDispatch({ ticket: dispatchedTicket, technician: dispatchedTechnician, location: dispatchedLocation, contact: dispatchedContact, date: scheduledDate, shift, accessUrl, accessCode });
       setSelectedId(null);
       router.refresh();
-    } catch {
-      setMessage("Não foi possível conectar ao servidor. Confira a conexão e tente novamente.");
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : "Não foi possível conectar ao servidor. Confira a conexão antes de tentar novamente.";
+      setDiagnostic({ phase: currentPhase, endpoint: currentEndpoint, httpStatus: null, code: "NETWORK_OR_CLIENT_ERROR", message: errorMessage });
+      setMessage(errorMessage);
     } finally {
       setSubmitting(false);
     }
   }
 
-  function resendLastDispatch() {
-    if (!lastDispatch?.accessUrl || !isShareableAccessLink(lastDispatch.accessUrl)) {
-      setMessage("O link seguro desta OS não está disponível para reenvio. Gere um novo acesso antes de comunicar.");
-      return;
+  async function copyPreparedMessage() {
+    if (!whatsappMessage) return;
+    try {
+      await navigator.clipboard.writeText(whatsappMessage);
+      setCopyFallback(false);
+      setCommunicationStatus("copied");
+      setMessage("Mensagem copiada. O agendamento continua salvo; confirme o envio no WhatsApp.");
+    } catch {
+      setCopyFallback(true);
+      setMessage("Não foi possível copiar automaticamente. Selecione a mensagem exibida e copie manualmente.");
     }
-    const phone = whatsappRecipient(lastDispatch.technician.is_partner ? partnerWhatsapp : (lastDispatch.technician.phone || lastDispatch.technician.mobile || ""));
-    if (!phone) {
-      setMessage("O técnico atual não possui um telefone válido cadastrado para WhatsApp.");
-      return;
-    }
-    const address = lastDispatch.location ? `${lastDispatch.location.name} · ${[lastDispatch.location.street, lastDispatch.location.street_number, lastDispatch.location.complement, lastDispatch.location.district, lastDispatch.location.postal_code, lastDispatch.location.city, lastDispatch.location.state_code].filter(Boolean).join(", ")}` : "Localidade não informada";
-    const body = buildWhatsAppMessage({ technicianName: lastDispatch.technician.full_name, ticketNumber: lastDispatch.ticket.ticket_number, orderNumber: lastDispatch.ticket.ticket_number, requesterName: lastDispatch.ticket.requester_contact_name, requesterPhone: lastDispatch.ticket.requester_contact_phone, address, scheduledAt: `${lastDispatch.date}T${String(shiftWindows[lastDispatch.shift]?.start ?? 8).padStart(2, "0")}:00:00-03:00`, description: lastDispatch.ticket.title, accessUrl: lastDispatch.accessUrl });
-    const opened = window.open(`https://wa.me/${phone}?text=${encodeURIComponent(body)}`, "_blank", "noopener,noreferrer");
-    if (!opened) void navigator.clipboard?.writeText(body);
-    setMessage("Reenvio preparado com os dados atuais do técnico e do agendamento.");
   }
 
   async function resendOrder(order: Order) {
@@ -210,47 +282,104 @@ export function DispatchWorkspace({ tickets, orders, technicians, locations, loc
     finally { setResendingOrderId(null); }
   }
 
-  return <div className="mt-6 space-y-5">
-    {unlinkedTechnicians > 0 ? <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span><strong>{unlinkedTechnicians} vínculo(s) legado(s) precisam ser regularizados.</strong> O despacho pode usar o técnico operacional ativo, mas revise o cadastro para completar a fonte administrativa.</span><Link href="/portal/technicians" className="font-semibold underline">Revisar cadastros</Link></div> : null}
-    {waiting.length > 0 && !technicians.length && unavailableTechnicians > 0 ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950"><span><strong>Nenhum técnico está disponível para despacho.</strong> Existem {unavailableTechnicians} técnico(s) vinculado(s), mas com status indisponível. Habilite o despacho no cadastro antes de agendar.</span><Link href="/portal/technicians" className="font-semibold underline">Abrir técnicos</Link></div> : null}
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Indicadores de Field Service">
+  return <div className={`dispatch-workspace${selected ? " dispatch-workspace--selected" : ""} mt-4`}>
+    {unlinkedTechnicians > 0 ? <div role="status" className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950"><span><strong>{unlinkedTechnicians} vínculo(s) legado(s) precisam ser regularizados.</strong> O técnico operacional ativo ainda pode ser usado no despacho.</span><Link href="/portal/technicians" className="font-semibold underline">Revisar cadastros</Link></div> : null}
+    {waiting.length > 0 && !technicians.length && unavailableTechnicians > 0 ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-950"><span><strong>Nenhum técnico está disponível para despacho.</strong> Os técnicos vinculados estão indisponíveis.</span><Link href="/portal/technicians" className="font-semibold underline">Abrir técnicos</Link></div> : null}
+
+    <div className="dispatch-metrics" aria-label="Resumo da operação">
       <Metric label="Aguardando despacho" count={waiting.length} />
       <Metric label="Agendadas" count={active.filter((order) => fieldStage(order.status, "order") === "scheduled").length} />
       <Metric label="Em campo" count={active.filter((order) => isInField(order.status, "order")).length} />
-      <Link href="/portal/review" className="rounded-xl border border-slate-200 bg-white p-4 hover:border-sky-300"><span className="block text-sm text-slate-600">Aguardando validação</span><strong className="mt-1 block text-2xl text-slate-900">{pendingReviews.length}</strong></Link>
+      <Link href="/portal/review" className="dispatch-metric dispatch-metric--link"><span>Aguardando validação</span><strong>{pendingReviews.length}</strong></Link>
+      <button type="button" onClick={() => router.refresh()} className="dispatch-refresh">Atualizar fila</button>
     </div>
-    {message ? <div role="status" aria-live="polite" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">{message}{whatsappUrl ? <><a href={whatsappUrl} target="_blank" rel="noreferrer" className="mt-2 block font-semibold underline">Abrir o WhatsApp manualmente</a><span className="mt-1 block text-xs">O OneIT não considera a mensagem enviada até que o WhatsApp seja confirmado pelo operador.</span></> : null}</div> : null}
-    {lastDispatch ? <section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" aria-label="Despacho confirmado"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold text-emerald-800">Visita agendada e comunicação preparada</p><h2 className="mt-1 font-semibold text-emerald-950">{lastDispatch.ticket.ticket_number} · {lastDispatch.technician.full_name}</h2><p className="mt-1 text-sm text-emerald-900">{lastDispatch.location?.city ?? "Local não informado"} · {new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={resendLastDispatch} className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Reenviar pelo WhatsApp</button>{whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noreferrer" className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Abrir WhatsApp</a> : null}</div></div><p className="mt-2 text-xs text-emerald-800">A visita foi salva. Se o navegador bloquear a nova aba, use “Abrir WhatsApp” para abrir a conversa com a mensagem preparada.</p></section> : null}
-    <div className="flex justify-end"><button type="button" onClick={() => router.refresh()} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-900">Atualizar fila</button></div>
-    <ScheduledOrderManagement orders={active} tickets={tickets} technicians={technicians} />
-    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-      <section aria-label="Fila de despacho" className="min-w-0 rounded-xl border border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
-          <div><h2 className="font-semibold text-slate-900">Chamados para despacho</h2><p className="text-sm text-slate-500">Selecione um chamado para definir técnico, polo e horário.</p></div>
-          <Link href="/portal/tickets" className="text-sm font-semibold text-sky-900 hover:underline">Abrir chamados</Link>
-        </div>
-        <div className="p-4"><label className="sr-only" htmlFor="field-search">Buscar chamado</label><input id="field-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar número, serviço ou cidade" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-sky-700" /></div>
-        {filtered.length ? <ul className="max-h-[34rem] divide-y divide-slate-100 overflow-y-auto" aria-label="Chamados aguardando despacho">{filtered.map((ticket) => { const location = locationsById.get(ticket.location_id); const isPending = pendingTicketStatuses.has(ticket.operational_status); const isSelected = selectedId === ticket.id; return <li key={ticket.id}><button type="button" onClick={() => choose(ticket)} aria-pressed={isSelected} aria-current={isSelected ? "true" : undefined} className={`w-full border-l-4 px-4 py-3 text-left transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-700 ${isSelected ? "border-l-sky-700 bg-sky-50 ring-1 ring-inset ring-sky-200" : "border-l-transparent"}`}><span className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-sky-950">{ticket.ticket_number}</strong><span className="flex items-center gap-2 text-xs text-slate-500">P{ticket.priority} · <span className={isPending ? "rounded-full border border-orange-400 bg-orange-50 px-2 py-0.5 font-semibold text-orange-800" : ""}>{ticketStatusLabel[ticket.operational_status] ?? ticket.operational_status}</span></span></span><span className="mt-1 block text-sm text-slate-800">{ticket.title}</span><span className="mt-1 block text-xs text-slate-500">{location ? `${location.name} · ${location.city}` : "Polo indisponível"}</span>{isSelected ? <span className="mt-2 inline-flex rounded-full bg-sky-700 px-2 py-0.5 text-[11px] font-semibold text-white">CHAMADO SELECIONADO · planeje a visita ao lado</span> : null}</button></li>; })}</ul> : <p className="px-4 pb-6 text-sm text-slate-600">Nenhum chamado corresponde à busca ou aguarda despacho.</p>}
+
+    {message && !diagnostic ? <div role="status" aria-live="polite" className="dispatch-message">{message}</div> : null}
+    {diagnostic ? <div role={lastDispatch ? "status" : "alert"} aria-live="polite" className={lastDispatch ? "dispatch-diagnostic dispatch-diagnostic--saved" : "dispatch-diagnostic"}>
+      <strong>{lastDispatch ? "O agendamento está salvo; a comunicação precisa de atenção." : "Não foi possível confirmar o agendamento."}</strong>
+      <p>{diagnostic.message}</p>
+      <dl><div><dt>Etapa</dt><dd>{diagnostic.phase}</dd></div><div><dt>Endpoint</dt><dd>{diagnostic.endpoint}</dd></div><div><dt>HTTP</dt><dd>{diagnostic.httpStatus ?? "Sem resposta"}</dd></div><div><dt>Código</dt><dd>{diagnostic.code}</dd></div></dl>
+    </div> : null}
+
+    {lastDispatch ? <section className="dispatch-confirmation" aria-label="Despacho confirmado">
+      <div className="dispatch-confirmation__heading"><div><p className="dispatch-confirmation__eyebrow">Persistência confirmada pelo servidor</p><h2>Visita agendada</h2><p>{lastDispatch.ticket.servicenow_number ? `ServiceNow ${lastDispatch.ticket.servicenow_number} · ` : ""}FSM {lastDispatch.ticket.ticket_number} · {lastDispatch.technician.full_name}</p></div><span className="dispatch-confirmation__status">Salvo</span></div>
+      <div className="dispatch-confirmation__ids"><span>Despacho <strong>{lastDispatch.dispatchId}</strong></span><span>Agendamento <strong>{lastDispatch.scheduleId}</strong></span></div>
+      <p className="dispatch-confirmation__schedule">{lastDispatch.location?.name ?? "Local não informado"} · {new Date(`${lastDispatch.date}T12:00:00`).toLocaleDateString("pt-BR")} · {shiftWindows[lastDispatch.shift]?.label ?? lastDispatch.shift}</p>
+      <p className="dispatch-confirmation__message">A mensagem está pronta. O agendamento já foi salvo; o envio só será considerado concluído após confirmação no WhatsApp.</p>
+      {whatsappUrl || whatsappMessage ? <div className="dispatch-communication">
+        {whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" onClick={() => { setCommunicationStatus("opened"); setMessage("WhatsApp aberto em uma nova guia; o envio ainda não foi confirmado."); }} className="dispatch-open-whatsapp">Abrir WhatsApp</a> : null}
+        <button type="button" onClick={() => void copyPreparedMessage()} className="dispatch-copy-message">{communicationStatus === "copied" ? "Copiar novamente" : "Copiar mensagem"}</button>
+      </div> : submitting ? <p className="dispatch-confirmation__message">Agendamento salvo. Preparando acesso e mensagem…</p> : <p className="dispatch-confirmation__message">O acesso seguro do técnico não foi preparado. Gere um novo acesso à OS antes de comunicar.</p>}
+      {copyFallback && whatsappMessage ? <label className="dispatch-copy-fallback">Mensagem para cópia manual<textarea readOnly value={whatsappMessage} onFocus={(event) => event.currentTarget.select()} rows={6} /></label> : null}
+    </section> : null}
+
+    <div className="dispatch-workflow">
+      <section aria-label="Fila de despacho" className="dispatch-queue">
+        <div className="dispatch-queue__header"><div><h2>Chamados para despacho</h2><p>{waiting.length} aguardando agendamento</p></div><Link href="/portal/tickets" className="dispatch-secondary-link">Abrir chamados</Link></div>
+        <label className="dispatch-search" htmlFor="field-search"><span className="sr-only">Buscar chamado</span><input id="field-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar ServiceNow, FSM, serviço ou cidade" /></label>
+        {filtered.length ? <ul className="dispatch-ticket-list" aria-label="Chamados aguardando despacho">{filtered.map((ticket) => {
+          const location = locationsById.get(ticket.location_id);
+          const isSelected = selectedId === ticket.id;
+          return <li key={ticket.id}><button type="button" onClick={() => choose(ticket)} aria-pressed={isSelected} className={`dispatch-ticket${isSelected ? " dispatch-ticket--selected" : ""}`}>
+            <span className="dispatch-ticket__identifiers"><strong>{ticket.servicenow_number ? `ServiceNow ${ticket.servicenow_number}` : "ServiceNow não informado"}</strong><span>FSM {ticket.ticket_number}</span></span>
+            <span className="dispatch-ticket__status">P{ticket.priority} · {ticketStatusLabel[ticket.operational_status] ?? ticket.operational_status}</span>
+            <span className="dispatch-ticket__title">{ticket.title}</span>
+            <span className="dispatch-ticket__local">{ticket.requester_contact_name ?? "Solicitante não informado"} · {ticket.customer_name ?? "Empresa não identificada"} · {location ? `${location.name} · ${location.city}` : "Polo indisponível"}</span>
+          </button></li>;
+        })}</ul> : <p className="dispatch-queue__empty">Nenhum chamado corresponde à busca ou está aguardando despacho.</p>}
       </section>
-      <aside aria-label="Planejar despacho" className="min-w-0 self-start rounded-xl border border-slate-200 bg-white p-5 xl:sticky xl:top-5">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-semibold text-slate-900">Planejar visita</h2><p className="mt-1 text-xs text-slate-500">Selecione, agende e comunique em uma única etapa.</p></div><span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600">3 passos</span></div>
-        <ol className="mt-4 grid grid-cols-3 gap-2 text-center text-[11px] font-medium text-slate-500" aria-label="Etapas do despacho"><li className={`rounded-md border px-2 py-2 ${selected ? "border-sky-200 bg-sky-50 text-sky-900" : "border-slate-200"}`}><span className="block text-xs font-semibold">1</span>Selecionar</li><li className={`rounded-md border px-2 py-2 ${technicianId && scheduledDate && shift ? "border-sky-200 bg-sky-50 text-sky-900" : "border-slate-200"}`}><span className="block text-xs font-semibold">2</span>Agendar</li><li className="rounded-md border border-slate-200 px-2 py-2"><span className="block text-xs font-semibold">3</span>Comunicar</li></ol>
-        {!selected ? <p className="mt-3 text-sm text-slate-600">Selecione um chamado na fila para ver as opções de despacho.</p> : <form onSubmit={dispatch} className="mt-4 space-y-4">
-          <div><p className="text-sm font-semibold">{selected.ticket_number} · {selected.title}</p><p className="mt-1 text-sm text-slate-600">{locationsById.get(selected.location_id)?.city ?? "Local não definido"}</p></div>
-          <div role="status" className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2.5"><p className="text-xs font-semibold text-sky-800">Próxima ação</p><p className="mt-1 text-sm font-semibold text-sky-950">{nextAction.title}</p><p className="mt-0.5 text-xs text-sky-900">{nextAction.description}</p></div>
-          <div className="block text-sm font-medium"><span>Polo / localidade do chamado</span><div className="mt-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-800" aria-label="Polo ou localidade do chamado">{locationsById.get(locationId)?.name ?? "Polo não informado"}{locationsById.get(locationId)?.city ? ` · ${locationsById.get(locationId)?.city}` : ""}</div><span className="mt-1 block text-xs font-normal text-slate-500">Puxado automaticamente do chamado. Para alterar, corrija a localidade no chamado antes do despacho.</span></div>
-          <label className="block text-sm font-medium">Técnico<select required value={technicianId} onChange={(event) => { setTechnicianId(event.target.value); setPartnerWhatsapp(""); setPartnerOrderNumber(""); }} aria-describedby="dispatch-technician-help" className="mt-1 w-full rounded-lg border border-slate-300 p-2"><option value="">Selecione o técnico</option>{options.map((technician) => <option key={technician.id} value={technician.id}>{technician.full_name}{technician.is_partner ? " · Técnico parceiro" : ""} · {technician.base_city ?? "base não informada"} · {technicianStatusLabel[technician.status] ?? technician.status}</option>)}</select><span id="dispatch-technician-help" className="mt-1 block text-xs font-normal text-slate-500">Somente técnicos ativos da organização deste chamado aparecem aqui.</span></label>
-          {selectedTechnician?.is_partner ? <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="text-xs font-semibold text-amber-900">Dados da atribuição parceira</p><label className="block text-sm font-medium text-amber-950">WhatsApp do técnico parceiro<input required value={partnerWhatsapp} onChange={(event) => setPartnerWhatsapp(event.target.value)} inputMode="tel" placeholder="+55 (11) 99999-9999" className="mt-1 w-full rounded-lg border border-amber-300 bg-white p-2" /><span className="mt-1 block text-xs font-normal">Informe o número que receberá este atendimento; ele não será substituído pelo telefone cadastrado.</span></label><label className="block text-sm font-medium text-amber-950">OS do técnico parceiro <span className="font-normal">(opcional)</span><input value={partnerOrderNumber} onChange={(event) => setPartnerOrderNumber(event.target.value)} placeholder="Ex.: ABC-000123" className="mt-1 w-full rounded-lg border border-amber-300 bg-white p-2" /><span className="mt-1 block text-xs font-normal">A identificação será preservada exatamente como informada.</span></label></div> : null}
-          {selected && !options.length ? <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">Nenhum técnico elegível para esta organização. {allSelectedOrganizationTechnicians.length ? "Os técnicos cadastrados estão indisponíveis; habilite o cadastro ou ajuste o status operacional." : "Cadastre um técnico nesta organização antes de agendar a visita."} <Link href="/portal/technicians" className="font-semibold underline">Abrir técnicos</Link></p> : null}
-          {selectedTechnician ? <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600"><strong className="text-slate-800">Agenda conhecida de {selectedTechnician.full_name}</strong>{nextOrders.length ? <ul className="mt-2 space-y-1">{nextOrders.slice(0, 5).map((order) => <li key={order.id}>{new Date(order.scheduled_at!).toLocaleString("pt-BR")} · {order.order_number}</li>)}</ul> : <p className="mt-1">Nenhuma OS ativa agendada nesta lista.</p>}<p className="mt-2">A disponibilidade final e o conflito de horário são verificados no despacho.</p><p className="mt-3 font-medium text-slate-700">WhatsApp do técnico: {selectedTechnician.mobile || selectedTechnician.phone || "não cadastrado"}</p></div> : null}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1"><label className="block text-sm font-medium">Data agendada<input required type="date" value={scheduledDate} onChange={(event) => setScheduledDate(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2" /></label><label className="block text-sm font-medium">Horário<select required value={shift} onChange={(event) => setShift(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 p-2"><option value="">Selecione o período</option>{Object.entries(shiftWindows).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label></div>
-          <p className="text-xs text-slate-500">A agenda registra a janela do período escolhido e valida conflitos automaticamente.</p>
-          <button type="submit" disabled={submitting} className="w-full rounded-xl bg-orange-500 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-orange-600 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:shadow-none">{submitting ? "Agendando…" : "Agendar visita e encaminhar por WhatsApp"}</button>
-        </form>}
+
+      <aside aria-label="Planejamento do agendamento" className="dispatch-planner">
+        <div className="dispatch-planner__header"><div><h2>Agendar visita</h2><p>Conferência, técnico e horário em sequência.</p></div>{selected ? <button type="button" onClick={clearSelection} className="dispatch-secondary-link">Trocar chamado</button> : null}</div>
+        <div className="dispatch-step-status" role="status" aria-live="polite">
+          <span>Etapa {currentStep + 1} de {dispatchSteps.length}</span>
+          <strong>{dispatchSteps[currentStep]}</strong>
+          <div className="dispatch-step-status__bar" aria-hidden="true">{dispatchSteps.map((step, index) => <span key={step} className={index <= currentStep ? "is-current" : ""} />)}</div>
+        </div>
+        <p className="dispatch-next-action"><span>Próxima ação</span><strong>{nextAction.title}</strong><small>{nextAction.description}</small></p>
+
+        {!selected ? <p className="dispatch-planner__empty">Selecione um chamado na fila para conferir os dados e iniciar o agendamento.</p> : <div className="dispatch-plan">
+          <section className="dispatch-ticket-review" aria-label="Dados do chamado selecionado">
+            <div className="dispatch-ticket-review__heading"><div><span>ServiceNow</span><strong>{selected.servicenow_number ?? "Não informado"}</strong></div><span>FSM {selected.ticket_number}</span></div>
+            <h3><span>Serviço</span>{selected.title}</h3>
+            <dl className="dispatch-ticket-review__grid">
+              <div><dt>Solicitante</dt><dd>{selected.requester_contact_name ?? "Não informado"}{selected.requester_contact_phone ? <small>{selected.requester_contact_phone}</small> : null}</dd></div>
+              <div><dt>Empresa</dt><dd>{selected.customer_name ?? "Não identificada"}</dd></div>
+              <div><dt>Polo</dt><dd>{locationsById.get(selected.location_id)?.name ?? "Não informado"}</dd></div>
+              <div><dt>Endereço</dt><dd>{formatLocationAddress(locationsById.get(selected.location_id))}</dd></div>
+            </dl>
+          </section>
+
+          {!detailsConfirmed ? <div className="dispatch-review-action">
+            {!locationsById.get(selected.location_id) ? <p role="alert">Este chamado não tem polo/localidade válido. Corrija o chamado antes de agendar.</p> : <p>Confira ServiceNow, solicitante, empresa, polo, endereço e serviço.</p>}
+            <button type="button" disabled={!locationsById.get(selected.location_id)} onClick={() => { setDetailsConfirmed(true); setMessage(""); }} className="dispatch-review-button">Confirmar dados do chamado</button>
+          </div> : <form onSubmit={dispatch} className="dispatch-form">
+            <label className="dispatch-field" htmlFor="dispatch-technician"><span>3. Técnico</span><select id="dispatch-technician" required value={technicianId} onChange={(event) => { setTechnicianId(event.target.value); setScheduledDate(""); setShift(""); setPartnerWhatsapp(""); setPartnerOrderNumber(""); }} aria-describedby="dispatch-technician-help"><option value="">Selecione o técnico</option>{options.map((technician) => <option key={technician.id} value={technician.id}>{technician.full_name}{technician.is_partner ? " · Técnico parceiro" : ""} · {technician.base_city ?? "base não informada"} · {technicianStatusLabel[technician.status] ?? technician.status}</option>)}</select><small id="dispatch-technician-help">Somente técnicos ativos da organização deste chamado.</small></label>
+            {selectedTechnician ? <details className="dispatch-known-agenda"><summary>Agenda conhecida de {selectedTechnician.full_name}</summary>{nextOrders.length ? <ul>{nextOrders.slice(0, 5).map((order) => <li key={order.id}>{new Date(order.scheduled_at!).toLocaleString("pt-BR")} · {order.order_number}</li>)}</ul> : <p>Nenhuma OS ativa agendada nesta lista.</p>}<p>A disponibilidade e possíveis conflitos são verificados ao confirmar.</p></details> : null}
+            {selectedTechnician?.is_partner ? <div className="dispatch-partner-fields"><p>Dados do técnico parceiro</p><label className="dispatch-field" htmlFor="partner-whatsapp">WhatsApp para este atendimento<input id="partner-whatsapp" required value={partnerWhatsapp} onChange={(event) => setPartnerWhatsapp(event.target.value)} inputMode="tel" placeholder="+55 (11) 99999-9999" /><small>Informe o número que receberá esta mensagem.</small></label><label className="dispatch-field" htmlFor="partner-order-number">Número da OS do parceiro <span>(opcional)</span><input id="partner-order-number" value={partnerOrderNumber} onChange={(event) => setPartnerOrderNumber(event.target.value)} placeholder="Ex.: ABC-000123" /></label></div> : null}
+            {selected && !options.length ? <p role="alert" className="dispatch-no-technicians">Nenhum técnico elegível para esta organização. {allSelectedOrganizationTechnicians.length ? "Os técnicos cadastrados estão indisponíveis." : "Cadastre um técnico nesta organização."} <Link href="/portal/technicians">Abrir técnicos</Link></p> : null}
+            {selectedTechnician ? <div className="dispatch-date-time">
+              <label className="dispatch-field" htmlFor="dispatch-date"><span>4. Data</span><input id="dispatch-date" required type="date" value={scheduledDate} onChange={(event) => { setScheduledDate(event.target.value); setShift(""); }} /></label>
+              {scheduledDate ? <label className="dispatch-field" htmlFor="dispatch-shift"><span>5. Horário</span><select id="dispatch-shift" required value={shift} onChange={(event) => setShift(event.target.value)}><option value="">Selecione o período</option>{Object.entries(shiftWindows).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></label> : null}
+            </div> : null}
+            {selectedTechnician && scheduledDate && shift ? <p className="dispatch-final-review">Visita para <strong>{selectedTechnician.full_name}</strong> · <strong>{new Date(`${scheduledDate}T12:00:00`).toLocaleDateString("pt-BR")}</strong> · <strong>{shiftWindows[shift]?.label}</strong></p> : null}
+            <button type="submit" disabled={submitting || !selectedTechnician || !scheduledDate || !shift || (selectedTechnician.is_partner && !partnerWhatsapp)} className="dispatch-confirm-button">{submitting ? "Salvando agendamento…" : "Confirmar agendamento"}</button>
+          </form>}
+        </div>}
       </aside>
     </div>
-    <section className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Visitas agendadas e em campo</h2><Link href="/portal/routes" className="text-sm font-semibold text-sky-900 hover:underline">Ver rotas</Link></div>{active.length ? <ul className="mt-3 divide-y divide-slate-100">{active.slice(0, 30).map((order) => { const ticket = tickets.find((item) => item.id === order.ticket_id); const technician = techniciansById.get(order.technician_id ?? ""); const detailHref = `/portal/tickets/${order.ticket_id}?orderId=${encodeURIComponent(order.id)}&from=field-service`; return <li key={order.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"><span><Link href={detailHref} className="font-semibold text-[#0b4a64] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b4a64]">{order.order_number}</Link> · {ticket?.title ?? "Chamado associado"}<span className="ml-2 text-slate-500">{technician?.full_name ?? "Técnico não identificado"}</span></span><span className="flex flex-wrap items-center gap-2 text-slate-600"><span>{statusLabel[order.status] ?? order.status}</span><Link href={detailHref} className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-[#0b4a64] hover:bg-slate-50">Abrir OS</Link><button type="button" onClick={() => void resendOrder(order)} disabled={resendingOrderId === order.id} className="rounded-lg border border-emerald-300 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 disabled:opacity-50">{resendingOrderId === order.id ? "Preparando…" : "Reenviar pelo WhatsApp"}</button></span></li>; })}</ul> : <p className="mt-3 text-sm text-slate-600">Nenhuma visita agendada ou em campo agora.</p>}</section>
+
+    <section className="dispatch-active-orders"><div><h2>Visitas agendadas e em campo</h2><Link href="/portal/routes" className="dispatch-secondary-link">Ver rotas</Link></div>{active.length ? <ul>{active.slice(0, 30).map((order) => { const ticket = tickets.find((item) => item.id === order.ticket_id); const technician = techniciansById.get(order.technician_id ?? ""); const detailHref = `/portal/tickets/${order.ticket_id}?orderId=${encodeURIComponent(order.id)}&from=field-service`; return <li key={order.id}><span><Link href={detailHref}>{order.order_number}</Link> · {ticket?.title ?? "Chamado associado"}<small>{technician?.full_name ?? "Técnico não identificado"} · {statusLabel[order.status] ?? order.status}</small></span><span><Link href={detailHref}>Abrir OS</Link><button type="button" onClick={() => void resendOrder(order)} disabled={resendingOrderId === order.id}>{resendingOrderId === order.id ? "Preparando…" : "Reenviar pelo WhatsApp"}</button></span></li>; })}</ul> : <p>Nenhuma visita agendada ou em campo agora.</p>}</section>
+    <ScheduledOrderManagement orders={active} tickets={tickets} technicians={technicians} />
   </div>;
 }
 
-function Metric({ label, count }: { label: string; count: number }) { return <div className="rounded-xl border border-slate-200 bg-white p-4"><span className="block text-sm text-slate-600">{label}</span><strong className="mt-1 block text-2xl text-slate-900">{count}</strong></div>; }
+function Metric({ label, count }: { label: string; count: number }) { return <div className="dispatch-metric"><span>{label}</span><strong>{count}</strong></div>; }
+
+function formatLocationAddress(location: Location | undefined) {
+  if (!location) return "Endereço não informado";
+  const street = [location.street, location.street_number, location.complement, location.district].filter(Boolean).join(", ");
+  const city = [location.city, location.state_code].filter(Boolean).join(" / ");
+  const postalCode = location.postal_code ? `CEP ${location.postal_code}` : "";
+  return [street, city, postalCode].filter(Boolean).join(" · ") || "Endereço não informado";
+}

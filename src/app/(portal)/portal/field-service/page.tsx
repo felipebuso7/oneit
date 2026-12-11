@@ -19,8 +19,8 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     <div className="mt-6"><OneitEmptyState title="Acesso restrito" description="Seu perfil não possui permissão de despacho nesta organização." /></div>
   </section>;
 
-  const [initialTicketResult, initialOrderResult, initialTechnicianResult, fieldTechnicianResult, locationResult, reviewResult] = await Promise.all([
-    supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,title,priority,operational_status,administrative_status,opened_at,requester_contact_name,requester_contact_phone")
+  const [initialTicketResult, initialOrderResult, initialTechnicianResult, fieldTechnicianResult, locationResult, reviewResult, customerResult] = await Promise.all([
+    supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,servicenow_number,title,priority,operational_status,administrative_status,opened_at,requester_contact_name,requester_contact_phone")
       .in("organization_id", organizationIds).order("opened_at", { ascending: false }).limit(300),
     supabase.from("service_orders").select("id,organization_id,ticket_id,order_number,status,technician_id,scheduled_at,partner_whatsapp,partner_order_number")
       // Schedule is the canonical operational ordering and is present in all
@@ -39,10 +39,19 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
       .in("organization_id", organizationIds).order("name").limit(500),
     supabase.from("field_service_review_queue").select("id,organization_id,service_order_id,status")
       .in("organization_id", organizationIds).eq("status", "PENDING").limit(300),
+    supabase.from("customers").select("id,organization_id,name").in("organization_id", organizationIds).order("name").limit(500),
   ]);
-  const ticketResult = initialTicketResult.error
-    ? await supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,title,priority,operational_status,administrative_status,opened_at").in("organization_id", organizationIds).order("opened_at", { ascending: false }).limit(300)
-    : initialTicketResult;
+  const ticketFallbackResult = initialTicketResult.error
+    ? await supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,servicenow_number,title,priority,operational_status,administrative_status,opened_at")
+      .in("organization_id", organizationIds).order("opened_at", { ascending: false }).limit(300)
+    : null;
+  const ticketMinimalResult = initialTicketResult.error && ticketFallbackResult?.error
+    ? await supabase.from("tickets").select("id,organization_id,customer_id,location_id,ticket_number,title,priority,operational_status,administrative_status,opened_at")
+      .in("organization_id", organizationIds).order("opened_at", { ascending: false }).limit(300)
+    : null;
+  const ticketRows = initialTicketResult.data ?? ticketFallbackResult?.data
+    ?? (ticketMinimalResult?.data ?? []).map((ticket) => ({ ...ticket, servicenow_number: null }));
+  const ticketLoadError = Boolean(initialTicketResult.error && ticketFallbackResult?.error && ticketMinimalResult?.error);
   const technicianResult = initialTechnicianResult.error
     ? await supabase.from("technicians").select("id,organization_id,full_name,phone,mobile,active").in("organization_id", organizationIds).eq("active", true).order("full_name").limit(300).then((result) => ({ ...result, data: (result.data ?? []).map((technician) => ({ ...technician, status: "AVAILABLE", base_city: null })) }))
     : initialTechnicianResult;
@@ -67,9 +76,9 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
       locations: locationResult.error?.code,
     });
   }
-  if (ticketResult.error || orderResult.error || technicianResult.error) {
+  if (ticketLoadError || orderResult.error || technicianResult.error) {
     console.error("[field-service] dispatch load failed", {
-      tickets: ticketResult.error?.code,
+      tickets: ticketLoadError ? ticketMinimalResult?.error?.code ?? ticketFallbackResult?.error?.code ?? initialTicketResult.error?.code : undefined,
       orders: orderResult.error?.code,
       technicians: technicianResult.error?.code,
       mappings: fieldTechnicianResult.error?.code,
@@ -77,6 +86,8 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
     });
     throw new Error("Não foi possível carregar o agendamento de OS.");
   }
+  if (customerResult.error) console.error("[field-service] customer labels unavailable", { code: customerResult.error.code });
+  const customerNames = new Map((customerResult.data ?? []).map((customer) => [customer.id, customer.name]));
   const locationIds = optionalLocations.map((location) => location.id);
   const contactResult = locationIds.length
     ? await supabase.from("location_contacts").select("id,location_id,name,phone,mobile,active").in("location_id", locationIds).eq("active", true).order("name").limit(500)
@@ -95,15 +106,15 @@ export default async function FieldServicePage({ searchParams }: PageProps) {
   const unavailableTechnicians = (technicianResult.data ?? []).filter((technician) => technician.active && linkedOperationalIds.has(technician.id) && ["UNAVAILABLE", "OFFLINE", "VACATION"].includes(technician.status)).length;
   // Uma OS sem chamado operacional ativo é residual (por exemplo, após cancelamento
   // ou limpeza administrativa) e não pode voltar a aparecer no despacho.
-   const activeTicketIds = new Set((ticketResult.data ?? [])
+   const activeTicketIds = new Set(ticketRows
      .filter((ticket) => !["CANCELLED", "CLOSED"].includes(ticket.operational_status))
      .filter((ticket) => ticket.administrative_status !== "CLOSED")
     .map((ticket) => ticket.id));
   const visibleOrders = (orderResult.data ?? []).filter((order) => activeTicketIds.has(order.ticket_id));
 
-  return <section className="mx-auto max-w-7xl p-5 sm:p-8">
-    <OneitPageHeader eyebrow="Operação" title="Agendamento de OS" description="Selecione um chamado, defina o técnico e agende a visita em uma só tela." />
-    <DispatchWorkspace tickets={(ticketResult.data ?? []).filter((ticket) => activeTicketIds.has(ticket.id))} orders={visibleOrders}
+  return <section className="dispatch-page mx-auto max-w-7xl p-4 sm:p-6">
+    <OneitPageHeader eyebrow="Operação" title="Agendamento de OS" description="Escolha o chamado, confira o local e confirme a visita." />
+    <DispatchWorkspace tickets={ticketRows.filter((ticket) => activeTicketIds.has(ticket.id)).map((ticket) => ({ ...ticket, customer_name: customerNames.get(ticket.customer_id) ?? null }))} orders={visibleOrders}
       technicians={dispatchTechnicians} locations={optionalLocations} locationContacts={contactResult.data ?? []}
       pendingReviews={reviewResult.error ? [] : (reviewResult.data ?? [])} unlinkedTechnicians={unlinkedTechnicians} unavailableTechnicians={unavailableTechnicians} initialTicketId={initialTicketId} />
   </section>;

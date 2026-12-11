@@ -12,14 +12,25 @@ const portalHome = readFileSync("src/app/(portal)/portal/page.tsx", "utf8");
 const fieldAgenda = readFileSync("src/app/(portal)/portal/field/page.tsx", "utf8");
 
 describe("despacho do portal", () => {
-  it("exibe feedback de despacho e prepara WhatsApp com o contato do técnico", () => {
-    expect(workspace).toContain("Despacho confirmado");
+  it("confirma a persistência do despacho antes de oferecer a comunicação", () => {
+    expect(workspace).toContain("O agendamento está salvo; a comunicação precisa de atenção.");
+    expect(workspace).toContain("result?.success !== true || result.persisted !== true");
+    expect(workspace).toContain("dispatchId");
+    expect(workspace).toContain("scheduleId");
     expect(workspace).toContain("whatsappRecipient");
-    expect(workspace).toContain("Agendar visita e encaminhar por WhatsApp");
-    expect(workspace).not.toContain("Abrir WhatsApp com resumo");
+    expect(workspace).toContain("Confirmar agendamento");
+    expect(workspace).toContain("Abrir WhatsApp");
+    expect(workspace).toContain("Copiar mensagem");
+    expect(workspace).toContain("Mensagem para cópia manual");
+    expect(workspace).toContain("dispatchSteps");
+    expect(workspace).toContain("Próxima ação");
+    expect(workspace).toContain("dispatch-workspace--selected");
+    expect(workspace).toContain("Trocar chamado");
+    expect(workspace).not.toContain("Agendar visita e encaminhar por WhatsApp");
+    expect(workspace).not.toContain("A visita foi salva");
     expect(workspace).toContain("Atualizar fila");
-    expect(workspace).toContain("O despacho pode usar o técnico operacional ativo");
-    expect(workspace).toContain("O OneIT não considera a mensagem enviada");
+    expect(workspace).toContain("O técnico operacional ativo ainda pode ser usado no despacho.");
+    expect(workspace).toContain("o envio ainda não foi confirmado");
     expect(workspace).toContain("/api/field-service/partner/access");
     expect(workspace).toContain("/field-service/partner/access#token=");
     expect(workspace).toContain("isShareableAccessLink");
