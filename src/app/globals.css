@@ -1477,3 +1477,70 @@ form[action*="saveExecution"] select:focus-visible { outline: 3px solid rgba(11,
   .ticket-record { padding: 16px 12px; }
   .ticket-queue > div:first-child { padding: 12px; }
 }
+
+/* Fila de chamados: tabela compacta e ajustável, preservando os estilos globais da versão de produção. */
+.ticket-queue { container: tickets / inline-size; }
+.ticket-queue-toolbar { padding: 16px; background: var(--oneit-surface); }
+.ticket-queue-context { min-height: 44px; }
+.ticket-queue-context-action { display: inline-flex; min-height: 34px; align-items: center; border: 1px solid var(--oneit-line); border-radius: var(--oneit-radius-sm, 6px); background: #fff; padding: 0 10px; color: var(--oneit-brand-700, #075985); font-size: .8125rem; font-weight: 600; white-space: nowrap; }
+.ticket-queue-context-action:hover { background: var(--oneit-surface-muted); text-decoration: underline; }
+.ticket-queue-diagnostic { color: #92400e; font-size: .8125rem; }
+.ticket-queue-table-region { max-height: min(72vh, 760px); min-height: 15rem; overscroll-behavior: contain; }
+.ticket-queue-table { min-width: 947px; font-size: .8125rem; line-height: 1.35; }
+[data-oneit-data-table].ticket-queue-table :is(th, td) { padding: 8px; }
+.ticket-queue-table th { position: sticky; top: 0; z-index: 2; height: 40px; background: var(--oneit-surface-muted, #f5f7f8); cursor: grab; user-select: none; white-space: nowrap; }
+.ticket-queue-table th.is-dragged { opacity: .55; }
+.ticket-queue-table th:focus-visible { outline: 2px solid var(--oneit-brand-700); outline-offset: -3px; }
+.ticket-queue-sort-button { display: inline-flex; min-height: 32px; align-items: center; border-radius: 4px; padding: 0 4px; color: inherit; font: inherit; font-weight: 600; text-align: left; }
+.ticket-queue-sort-button:hover { color: var(--oneit-brand-700); }
+.ticket-queue-sort-button:focus-visible { outline: 2px solid var(--oneit-brand-700); outline-offset: 1px; }
+.ticket-queue-more-filters { color: var(--oneit-muted); font-size: .8125rem; }
+.ticket-queue-more-filters summary { width: fit-content; cursor: pointer; padding: 3px 0; font-weight: 600; }
+.ticket-queue-more-filters summary:focus-visible { outline: 2px solid var(--oneit-brand-700); outline-offset: 2px; }
+.ticket-queue-table td { height: 64px; max-height: 64px; overflow: hidden; vertical-align: middle; }
+.ticket-queue-table .ticket-queue-row { height: 64px; cursor: pointer; }
+.ticket-queue-row.is-selected { background: var(--oneit-brand-100, #e0f2fe); box-shadow: inset 3px 0 0 var(--oneit-petrol-700, #075985); }
+.ticket-queue-resizer { position: absolute; top: 2px; right: -2px; z-index: 3; width: 8px; height: calc(100% - 4px); cursor: col-resize; touch-action: none; }
+.ticket-queue-resizer::after { position: absolute; inset: 8px 3px; border-radius: 2px; background: transparent; content: ""; }
+.ticket-queue-resizer:hover::after, .ticket-queue-resizer:focus-visible::after { background: var(--oneit-brand-700); }
+.ticket-queue-resizer:focus-visible { outline: 2px solid var(--oneit-brand-700); outline-offset: -1px; }
+.ticket-queue-preferences { position: relative; color: var(--oneit-muted); font-size: .8125rem; }
+.ticket-queue-preferences summary { cursor: pointer; font-weight: 600; }
+.ticket-queue-preferences summary:focus-visible, .ticket-queue-preferences-panel button:focus-visible { outline: 2px solid var(--oneit-brand-700); outline-offset: 2px; }
+.ticket-queue-preferences-panel { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; width: min(320px, calc(100vw - 40px)); padding: 12px; border: 1px solid var(--oneit-line); border-radius: var(--oneit-radius-sm); background: #fff; box-shadow: 0 8px 24px rgb(15 23 42 / 0.12); color: var(--oneit-ink); }
+.ticket-queue-preferences-panel p { margin: 0 0 10px; line-height: 1.45; }
+.ticket-queue-preferences-panel button { min-height: 36px; border-radius: var(--oneit-radius-sm); padding: 0 10px; color: var(--oneit-brand-700); font-weight: 600; text-align: left; }
+.ticket-queue-preferences-panel button:hover { background: var(--oneit-surface-muted); }
+.ticket-queue-status-cell { display: flex; min-width: 0; align-items: center; gap: 7px; }
+.ticket-queue-status-cell input { flex: 0 0 auto; }
+.ticket-queue-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-queue-cell-text, .ticket-queue-secondary { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-queue-cell-text { color: var(--oneit-ink, #1e293b); font-size: .8125rem; }
+.ticket-queue-primary-link { display: block; overflow: hidden; color: var(--oneit-brand-700, #075985); font-size: .8125rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ticket-queue-primary-link:hover, .ticket-queue-service-link:hover { text-decoration: underline; }
+.ticket-queue-service-link { font-weight: 500; }
+.ticket-queue-secondary { margin-top: 2px; color: var(--oneit-muted, #64748b); font-size: .75rem; }
+.ticket-queue-muted { color: var(--oneit-muted, #64748b); font-style: italic; }
+.ticket-queue-empty { height: 96px !important; color: var(--oneit-muted, #64748b); text-align: center; }
+.ticket-queue-table-region:focus-visible { outline: 2px solid var(--oneit-focus, #0b5b86); outline-offset: -2px; }
+.ticket-queue-toolbar input, .ticket-queue-toolbar select { min-height: 42px; border-color: #cbd8df; background: #fff; box-shadow: 0 1px 2px rgb(15 23 42 / 0.04); }
+.ticket-queue-toolbar h2 { font-size: 18px; letter-spacing: -0.02em; }
+.ticket-queue [data-oneit-data-table] thead { box-shadow: 0 1px 0 var(--oneit-line); }
+.ticket-queue [data-oneit-data-table] tbody tr { border-bottom: 1px solid #edf1f3; }
+.ticket-queue [data-oneit-data-table] tbody tr:hover { background: #f2f8fa; }
+@media (max-width: 1100px) {
+  .ticket-queue-table-region { max-height: min(70vh, 680px); }
+  .ticket-queue-table { min-width: 0 !important; }
+  .ticket-column-location, .ticket-column-service, .ticket-column-technician, .ticket-column-schedule { display: none; }
+}
+@media (max-width: 767px) {
+  .ticket-queue-toolbar { padding: 12px; }
+  .ticket-queue-table-region { min-height: 12rem; max-height: min(68vh, 600px); }
+  .ticket-queue-table { min-width: 0 !important; }
+  .ticket-queue-table th, .ticket-queue-table td { padding-inline: 6px !important; }
+  .ticket-column-status { width: 108px !important; }
+  .ticket-column-fsm { width: 90px !important; }
+  .ticket-column-servicenow { width: 96px !important; }
+  .ticket-column-requester { width: 120px !important; }
+  .ticket-queue-preferences-panel { position: fixed; top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; }
+}
