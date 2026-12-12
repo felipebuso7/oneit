@@ -7,9 +7,12 @@
   gap: 20px;
 }
 
-.oneitLogo {
-  width: clamp(216px, 50%, 260px);
+.desktopRow .oneitLogo {
+  flex: 0 0 220px;
+  width: 220px;
   height: 80px;
+  max-width: none;
+  max-height: none;
 }
 
 .serviciaLogo {
@@ -31,9 +34,12 @@
   gap: 8px;
 }
 
-.mobileOneitLogo {
-  width: 60%;
-  height: 52px;
+.mobileRow .mobileOneitLogo {
+  flex: 0 0 112px;
+  width: 112px;
+  height: 64px;
+  max-width: none;
+  max-height: none;
 }
 
 .mobileServiciaLogo {
@@ -67,8 +73,10 @@
     padding-inline: 10px;
   }
 
-  .mobileOneitLogo {
-    height: 44px;
+  .mobileRow .mobileOneitLogo {
+    flex-basis: 82px;
+    width: 82px;
+    height: 48px;
   }
 
   .mobileServiciaLogo {
