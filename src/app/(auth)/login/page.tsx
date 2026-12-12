@@ -2,6 +2,7 @@ import { login } from "./actions";
 import Image from "next/image";
 import { PasswordInput } from "./password-input";
 import { LoginSubmitButton } from "./submit-button";
+import brandStyles from "./login-brand.module.css";
 
 type LoginPageProps = {
   searchParams: Promise<{ message?: string; error?: string }>;
@@ -15,7 +16,10 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
     <main className="oneit-login-shell">
       <section className="oneit-login-context" aria-label="OneIT Gestão de Serviços e Operações">
         <div className="oneit-login-context-inner">
-          <Image src="/brand/oneit-white.png" alt="OneIT" width={240} height={96} priority className="oneit-login-logo" />
+          <div className={`oneit-login-brand-row ${brandStyles.desktopRow}`}>
+            <Image src="/brand/oneit-white.png" alt="OneIT" width={280} height={112} priority className={`oneit-login-logo ${brandStyles.oneitLogo}`} />
+            <Image src="/servicia-logo-field-white.png" alt="Servicia Facilities Services" width={1582} height={376} priority className={`oneit-login-partner-logo ${brandStyles.serviciaLogo}`} />
+          </div>
           <p className="oneit-login-kicker">OneIT · operações de campo</p>
           <h2>Controle o chamado do registro ao atendimento</h2>
           <p>Acompanhe equipes, agendas e execução no mesmo fluxo operacional</p>
@@ -25,7 +29,12 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         </div>
       </section>
       <form action={login} className="oneit-login-card" aria-labelledby="login-title">
-        <div className="oneit-login-brand-mobile"><Image src="/brand/oneit-color.png" alt="OneIT" width={220} height={88} priority className="oneit-login-logo oneit-login-logo-dark" /></div>
+        <div className="oneit-login-brand-mobile">
+          <div className={`oneit-login-brand-row oneit-login-brand-row-mobile ${brandStyles.mobileRow}`}>
+            <Image src="/brand/oneit-white.png" alt="OneIT" width={280} height={112} priority className={`oneit-login-logo oneit-login-logo-dark ${brandStyles.mobileOneitLogo}`} />
+            <Image src="/servicia-logo-field-white.png" alt="Servicia Facilities Services" width={1582} height={376} priority className={`oneit-login-partner-logo oneit-login-partner-logo-mobile ${brandStyles.mobileServiciaLogo}`} />
+          </div>
+        </div>
         <p className="oneit-login-kicker oneit-login-kicker-dark">Acesso corporativo</p>
         <h1 id="login-title">Acessar a operação</h1>
         <p className="oneit-login-subtitle">Use sua conta autorizada para continuar</p>
