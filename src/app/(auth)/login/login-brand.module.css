@@ -10,9 +10,9 @@
 .desktopRow .oneitLogo {
   flex: 0 0 220px;
   width: 220px;
-  height: 80px;
+  height: 80px !important;
   max-width: none;
-  max-height: none;
+  max-height: 80px !important;
 }
 
 .serviciaLogo {
@@ -37,9 +37,9 @@
 .mobileRow .mobileOneitLogo {
   flex: 0 0 112px;
   width: 112px;
-  height: 64px;
+  height: 64px !important;
   max-width: none;
-  max-height: none;
+  max-height: 64px !important;
 }
 
 .mobileServiciaLogo {
@@ -76,7 +76,8 @@
   .mobileRow .mobileOneitLogo {
     flex-basis: 82px;
     width: 82px;
-    height: 48px;
+    height: 48px !important;
+    max-height: 48px !important;
   }
 
   .mobileServiciaLogo {

@@ -21,6 +21,8 @@ describe("logo oficial da Servicia nas telas de acesso", () => {
   it("mantém proporção e contraste em desktop e mobile", () => {
     expect(styles).toContain("object-fit: contain");
     expect(styles).toContain("background: #062c59");
+    expect(styles).toContain("height: 80px !important");
+    expect(styles).toContain("height: 64px !important");
     expect(styles).toContain("@media (max-width: 360px)");
   });
 });
