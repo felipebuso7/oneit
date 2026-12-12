@@ -1481,7 +1481,10 @@ form[action*="saveExecution"] select:focus-visible { outline: 3px solid rgba(11,
 /* Fila de chamados: tabela compacta e ajustável, preservando os estilos globais da versão de produção. */
 .ticket-queue { container: tickets / inline-size; }
 .ticket-queue-toolbar { padding: 16px; background: var(--oneit-surface); }
-.ticket-queue-context { min-height: 44px; }
+.ticket-queue-context-slot { display: flex; min-height: 48px; align-items: center; }
+.ticket-queue-context { width: 100%; min-height: 48px; flex-wrap: nowrap; overflow-x: auto; padding-block: 8px; }
+.ticket-queue-context form { flex: 0 0 auto; width: auto; }
+.ticket-queue-context-hint { color: var(--oneit-muted, #64748b); font-size: .75rem; }
 .ticket-queue-context-action { display: inline-flex; min-height: 34px; align-items: center; border: 1px solid var(--oneit-line); border-radius: var(--oneit-radius-sm, 6px); background: #fff; padding: 0 10px; color: var(--oneit-brand-700, #075985); font-size: .8125rem; font-weight: 600; white-space: nowrap; }
 .ticket-queue-context-action:hover { background: var(--oneit-surface-muted); text-decoration: underline; }
 .ticket-queue-diagnostic { color: #92400e; font-size: .8125rem; }

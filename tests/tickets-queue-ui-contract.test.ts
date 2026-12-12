@@ -59,6 +59,12 @@ describe("tickets queue UI contract", () => {
     expect(source).toContain("Abrir detalhes do chamado ${ticket.ticket_number}");
   });
 
+  it("reserva o espaço das ações para o duplo clique não atingir outra linha após a seleção", () => {
+    expect(source).toContain('<div className="ticket-queue-context-slot" aria-live="polite">');
+    expect(source).toContain('ticket-queue-context-hint">Selecione uma linha para ver as ações disponíveis.');
+    expect(source).toContain('className="ticket-queue-context flex flex-wrap items-center gap-2 border-t border-slate-200"');
+  });
+
   it("mantém ações operacionais contextuais sem ampliar as linhas da tabela", () => {
     expect(source).toContain(">Agendar visita</Link>");
     expect(source).toContain('action.state === "VIEW_RTO"');

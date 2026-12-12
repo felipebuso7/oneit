@@ -254,7 +254,8 @@ export function TicketsTable({ tickets, userId }: { tickets: Ticket[]; userId: s
         <span className="sr-only" aria-live="polite">{preferenceMessage}</span>
       </div>
 
-      {selected && <div role="region" aria-label="Ações do chamado selecionado" className="ticket-queue-context mt-4 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
+      <div className="ticket-queue-context-slot" aria-live="polite">
+      {selected ? <div role="region" aria-label="Ações do chamado selecionado" className="ticket-queue-context flex flex-wrap items-center gap-2 border-t border-slate-200">
         <span className="mr-1 text-xs font-semibold text-slate-700">{selected.ticket_number}</span>
         <OneitStatusBadge tone={statusFor(selected).tone}>{statusFor(selected).label}</OneitStatusBadge>
         <TicketActions ticket={selected} />
@@ -270,7 +271,8 @@ export function TicketsTable({ tickets, userId }: { tickets: Ticket[]; userId: s
           <CancelTicketButton />
         </form>}
         <button type="button" onClick={() => setSelectedId(null)} className="oneit-action oneit-action--secondary rounded-md px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-white">Limpar seleção</button>
-      </div>}
+      </div> : <span className="ticket-queue-context-hint">Selecione uma linha para ver as ações disponíveis.</span>}
+      </div>
     </div>
 
     <div className="ticket-queue-table-region overflow-auto" role="region" aria-label="Tabela de chamados" tabIndex={0}>
