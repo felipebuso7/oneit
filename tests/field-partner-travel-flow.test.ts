@@ -22,7 +22,7 @@ describe("deslocamento do técnico parceiro", () => {
     expect(component).toContain('"3 fotos"');
     expect(component).toContain('evidence.length < 3');
     expect(component).toContain('/oneit-logo-field.png');
-    expect(component).toContain('/servicia-logo.png');
+    expect(component).toContain('/servicia-logo-field-white.png');
   });
 
   it("usa uma transação única para chegada e início do atendimento", () => {

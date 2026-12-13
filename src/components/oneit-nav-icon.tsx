@@ -30,7 +30,7 @@ export function navIconName(label: string): IconName {
   if (value.includes("document")) return "document";
   if (value.includes("auditor")) return "audit";
   if (value.includes("nc") || value.includes("alert")) return "alert";
-  if (value.includes("config") || value.includes("cadastro") || value.includes("usuario")) return "settings";
+  if (value.includes("config") || value.includes("cadastro") || value.includes("usuario") || value.includes("solicitante")) return "settings";
   if (value.includes("relatorio") || value.includes("dashboard") || value.includes("visao geral") || value.includes("faturamento")) return "report";
   if (value.includes("catalog")) return "catalog";
   return "default";

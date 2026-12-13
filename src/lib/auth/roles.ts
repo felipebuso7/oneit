@@ -5,6 +5,10 @@ export function canManageOrganization(role: PlatformRole): boolean {
   return role === "SUPER_ADMIN" || role === "ORG_ADMIN";
 }
 
+export function canViewCollaborators(role: PlatformRole): boolean {
+  return role === "SUPER_ADMIN" || role === "ORG_ADMIN" || role === "MANAGER" || role === "AUDITOR";
+}
+
 export function canManageFieldDispatch(role: PlatformRole): boolean {
   return role === "SUPER_ADMIN" || role === "ORG_ADMIN" || role === "MANAGER" || role === "DISPATCHER";
 }
