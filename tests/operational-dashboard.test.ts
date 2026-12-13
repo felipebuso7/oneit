@@ -1,7 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { operationalDashboardMetrics } from "@/domain/dashboard/operational";
+import { dashboardTicketLocationId, operationalDashboardMetrics } from "@/domain/dashboard/operational";
 
 describe("dashboard operacional", () => {
+  it("usa o polo cadastral atual em chamados não encerrados e preserva o polo histórico dos encerrados", () => {
+    const activeTicket = {
+      id: "open-ana", organization_id: "org-1", location_id: "old-pole", current_requester_location_id: "current-pole",
+      service_type_code: "REDE", category_code: null, assigned_technician_id: null, operational_status: "ASSIGNED",
+      administrative_status: "AWAITING_TRIAGE", opened_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-02T10:00:00Z",
+    };
+    const closedTicket = { ...activeTicket, id: "closed-ana", administrative_status: "CLOSED" };
+    const metrics = operationalDashboardMetrics({
+      tickets: [activeTicket, closedTicket],
+      locations: [{ id: "old-pole", name: "0359 - VL. BELA", region_id: null }, { id: "current-pole", name: "0319 - PONTE PEQUENA", region_id: null }],
+      regions: [], technicians: [], materials: [], travel: [], closedEvents: [], fromMs: null, toMs: null,
+    });
+
+    expect(dashboardTicketLocationId(activeTicket)).toBe("current-pole");
+    expect(dashboardTicketLocationId(closedTicket)).toBe("old-pole");
+    expect(metrics.charts.topPoles).toEqual([
+      { label: "0319 - PONTE PEQUENA", value: 1 },
+      { label: "0359 - VL. BELA", value: 1 },
+    ]);
+  });
+
   it("agrupa solicitações por polo, região, serviço e técnico usando dados persistidos", () => {
     const metrics = operationalDashboardMetrics({
       tickets: [

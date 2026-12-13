@@ -2,6 +2,7 @@ export type OperationalTicket = {
   id: string;
   organization_id: string;
   location_id: string;
+  current_requester_location_id?: string | null;
   service_type_code: string | null;
   category_code: string | null;
   assigned_technician_id: string | null;
@@ -19,6 +20,12 @@ export type OperationalTravel = { ticket_id: string; one_way_km: number | null; 
 export type ClosedEvent = { ticket_id: string; created_at: string };
 
 type Rank = { label: string; value: number; detail?: string };
+
+export function dashboardTicketLocationId(ticket: OperationalTicket): string {
+  return ticket.administrative_status === "CLOSED"
+    ? ticket.location_id
+    : ticket.current_requester_location_id || ticket.location_id;
+}
 
 function ranked(values: Map<string, number>, limit = 5): Rank[] {
   return [...values.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([label, value]) => ({ label, value }));
@@ -52,7 +59,7 @@ export function operationalDashboardMetrics(input: {
   const serviceCounts = new Map<string, number>();
   const technicianCounts = new Map<string, number>();
   for (const ticket of input.tickets.filter((item) => inPeriod(item.opened_at) && !excludedStatuses.has(item.operational_status))) {
-    const location = locationById.get(ticket.location_id);
+    const location = locationById.get(dashboardTicketLocationId(ticket));
     const pole = location?.name?.trim() || "Polo não informado";
     poleCounts.set(pole, (poleCounts.get(pole) ?? 0) + 1);
     const region = (location?.region_id && regionById.get(location.region_id)?.name) || "Região não informada";
