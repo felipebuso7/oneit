@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 
 import { requireUser } from "@/lib/auth/current-user";
 import { technicianSchema } from "@/lib/validation/organization";
+import { createAuthAdmin } from "@/lib/supabase/auth-admin";
+import { linkTechnicianIdentity, resolveOrInviteTechnicianIdentity } from "@/lib/technicians/provision-access";
 import { z } from "zod";
 
 const technicianStatusSchema = z.object({
@@ -22,7 +24,17 @@ export async function createTechnician(formData: FormData) {
   });
   if (!parsed.success) redirect("/portal/technicians?message=Dados+do+técnico+inválidos.");
 
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
+  const isPartner = /parceir|extern/i.test(parsed.data.employmentType);
+  if (!isPartner && !parsed.data.email) redirect("/portal/technicians?message=Informe+um+e-mail+para+enviar+o+acesso+do+portal+ao+técnico+fixo.");
+  const { data: authorization } = await supabase.from("user_roles").select("id").eq("user_id", user.id)
+    .eq("organization_id", parsed.data.organizationId).in("role", ["SUPER_ADMIN", "ORG_ADMIN"]).maybeSingle();
+  if (!authorization) redirect("/portal/technicians?message=Você+não+tem+permissão+para+cadastrar+técnicos+nesta+organização.");
+  let authAdmin: ReturnType<typeof createAuthAdmin> | undefined;
+  if (!isPartner) {
+    try { authAdmin = createAuthAdmin(); }
+    catch { redirect("/portal/technicians?message=O+envio+de+acessos+não+está+configurado.+Nenhum+técnico+foi+cadastrado."); }
+  }
   const { data: technician, error } = await supabase.from("technicians").insert({
     organization_id: parsed.data.organizationId, full_name: parsed.data.fullName, email: parsed.data.email,
     phone: parsed.data.phone, employment_type: parsed.data.employmentType, base_city: parsed.data.baseCity,
@@ -36,7 +48,7 @@ export async function createTechnician(formData: FormData) {
   // também torna a operação compatível com ambientes anteriores à trigger e
   // mantém os dados administrativos como fonte de verdade.
   const fieldEmail = (technician.email ?? `tecnico-${technician.id.slice(0, 8)}@oneit.local`).toLowerCase();
-  const fieldType = /parceir|extern/i.test(technician.employment_type) ? "partner" : "internal";
+  const fieldType = isPartner ? "partner" : "internal";
   const fieldPayload = { name: technician.full_name, email: fieldEmail, technician_type: fieldType, phone: technician.phone ?? null, active: true };
   const { data: existingField, error: fieldLookupError } = await supabase.from("field_service_technicians")
     .select("id").eq("organization_id", technician.organization_id).eq("operational_technician_id", technician.id).maybeSingle();
@@ -50,7 +62,66 @@ export async function createTechnician(formData: FormData) {
     });
     if (fieldInsertError && fieldInsertError.code !== "23505") redirect("/portal/technicians?message=Técnico criado, mas não foi possível criar o vínculo automático com o Field Service.");
   }
+  if (!isPartner && authAdmin) {
+    try {
+      const identity = await resolveOrInviteTechnicianIdentity(authAdmin, technician.email!);
+      await linkTechnicianIdentity(authAdmin, { technicianId: technician.id, authUserId: identity.userId, actorId: user.id });
+    } catch (provisionError) {
+      const code = provisionError instanceof Error ? provisionError.message : "TECHNICIAN_ACCESS_PROVISION_FAILED";
+      console.error("[technician-access] automatic provisioning incomplete", { technicianId: technician.id, code });
+      revalidatePath("/portal/technicians");
+      redirect(`/portal/technicians?message=${encodeURIComponent("Técnico cadastrado, mas o acesso ao portal não foi vinculado. Use ‘Enviar acesso ao portal’ para concluir.")}`);
+    }
+  }
   revalidatePath("/portal/technicians"); redirect("/portal/technicians?message=Técnico+cadastrado.");
+}
+
+export async function sendTechnicianPortalAccess(formData: FormData) {
+  const parsed = z.object({ technicianId: z.uuid(), organizationId: z.uuid() }).safeParse({
+    technicianId: formData.get("technicianId"), organizationId: formData.get("organizationId"),
+  });
+  if (!parsed.success) redirect("/portal/technicians?message=Dados+do+acesso+do+técnico+inválidos.");
+  const { supabase, user } = await requireUser();
+  const { data: authorization } = await supabase.from("user_roles").select("id").eq("user_id", user.id)
+    .eq("organization_id", parsed.data.organizationId).in("role", ["SUPER_ADMIN", "ORG_ADMIN"]).maybeSingle();
+  if (!authorization) redirect("/portal/technicians?message=Você+não+tem+permissão+para+gerenciar+acessos+nesta+organização.");
+
+  const { data: technician, error } = await supabase.from("technicians")
+    .select("id,organization_id,user_id,full_name,email,employment_type,active")
+    .eq("id", parsed.data.technicianId).eq("organization_id", parsed.data.organizationId).maybeSingle();
+  if (error || !technician) redirect("/portal/technicians?message=Técnico+não+encontrado+nesta+organização.");
+  if (!technician.active) redirect("/portal/technicians?message=Técnico+inativo+não+pode+receber+acesso.");
+  if (/parceir|extern/i.test(technician.employment_type)) redirect("/portal/technicians?message=O+convite+automático+é+somente+para+técnicos+fixos.");
+  if (technician.user_id) redirect("/portal/technicians?message=Este+técnico+já+tem+uma+conta+vinculada.");
+  if (!technician.email?.trim()) redirect("/portal/technicians?message=Cadastre+o+e-mail+do+técnico+antes+de+enviar+o+acesso.");
+
+  let authAdmin: ReturnType<typeof createAuthAdmin>;
+  try { authAdmin = createAuthAdmin(); }
+  catch { redirect("/portal/technicians?message=O+serviço+de+convites+não+está+configurado+no+servidor."); }
+  let identity: { userId: string; invitationSent: boolean } | undefined;
+  let provisioningCode: string | undefined;
+  try {
+    identity = await resolveOrInviteTechnicianIdentity(authAdmin, technician.email);
+    await linkTechnicianIdentity(authAdmin, { technicianId: technician.id, authUserId: identity.userId, actorId: user.id });
+  } catch (provisionError) {
+    provisioningCode = provisionError instanceof Error ? provisionError.message : "TECHNICIAN_ACCESS_PROVISION_FAILED";
+    console.error("[technician-access] manual provisioning incomplete", { technicianId: technician.id, code: provisioningCode });
+  }
+  if (provisioningCode) {
+    if (provisioningCode === "TECHNICIAN_AUTH_EMAIL_UNCONFIRMED") {
+      redirect("/portal/technicians?message=Há+uma+conta+pendente+de+confirmação+para+esse+e-mail.+Conclua+a+confirmação+antes+de+vincular.");
+    }
+    if (provisioningCode === "TECHNICIAN_AUTH_ROLE_CONFLICT") {
+      redirect("/portal/technicians?message=Esse+e-mail+já+possui+outro+perfil+de+acesso.+O+vínculo+foi+bloqueado+por+segurança.");
+    }
+    redirect("/portal/technicians?message=Não+foi+possível+confirmar+o+acesso.+Consulte+o+registro+de+auditoria+técnica+e+tente+novamente.");
+  }
+  revalidatePath("/portal/technicians");
+  revalidatePath("/portal/field");
+  const message = identity?.invitationSent
+    ? `Convite de acesso enviado para ${technician.email}. O técnico definirá a própria senha pelo link.`
+    : `Conta existente vinculada ao portal para ${technician.full_name}.`;
+  redirect(`/portal/technicians?message=${encodeURIComponent(message)}`);
 }
 
 export async function updateTechnician(formData: FormData) {
@@ -62,11 +133,17 @@ export async function updateTechnician(formData: FormData) {
   });
   if (!parsed.success) redirect("/portal/technicians?message=Dados do técnico inválidos.");
   const { supabase } = await requireUser();
+  const { data: currentTechnician, error: currentTechnicianError } = await supabase.from("technicians")
+    .select("user_id,email").eq("id", parsed.data.technicianId).eq("organization_id", parsed.data.organizationId).maybeSingle();
+  if (currentTechnicianError || !currentTechnician) redirect("/portal/technicians?message=Técnico+não+encontrado+nesta+organização.");
+  if (currentTechnician.user_id && (currentTechnician.email ?? "").trim().toLowerCase() !== (parsed.data.email ?? "").trim().toLowerCase()) {
+    redirect("/portal/technicians?message=O+e-mail+de+um+técnico+com+acesso+vinculado+precisa+ser+alterado+no+fluxo+de+gestão+de+identidade.");
+  }
   const { data: technician, error } = await supabase.from("technicians").update({
     full_name: parsed.data.fullName, email: parsed.data.email ?? null, phone: parsed.data.phone ?? null,
     employment_type: parsed.data.employmentType, base_city: parsed.data.baseCity ?? null, primary_region_id: parsed.data.primaryRegionId ?? null,
   }).eq("id", parsed.data.technicianId).eq("organization_id", parsed.data.organizationId)
-    .select("id,full_name,email,phone,employment_type,organization_id,active").single();
+    .select("id,full_name,email,phone,employment_type,organization_id,active,user_id").single();
   if (error || !technician) redirect("/portal/technicians?message=Não foi possível atualizar o técnico.");
   const fieldEmail = (technician.email ?? `tecnico-${technician.id.slice(0, 8)}@oneit.local`).toLowerCase();
   const fieldType = /parceir|extern/i.test(technician.employment_type) ? "partner" : "internal";

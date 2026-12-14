@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ requireUser: vi.fn(), revalidatePath: vi.fn() }));
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/current-user", () => ({ requireUser: mocks.requireUser }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(url); } }));
+vi.mock("@/lib/supabase/auth-admin", () => ({ createAuthAdmin: vi.fn() }));
+vi.mock("@/lib/technicians/provision-access", () => ({ linkTechnicianIdentity: vi.fn(), resolveOrInviteTechnicianIdentity: vi.fn() }));
 import { updateTechnician } from "@/app/(portal)/portal/technicians/actions";
 
 const technicianId = "11111111-1111-4111-8111-111111111111";
@@ -16,11 +19,12 @@ function form(optional: Record<string, string> = {}) {
 }
 
 function database(error: object | null = null) {
-  const technician = { update: vi.fn(), eq: vi.fn(), select: vi.fn(), single: vi.fn() };
+  const technician = { update: vi.fn(), eq: vi.fn(), select: vi.fn(), single: vi.fn(), maybeSingle: vi.fn() };
   technician.update.mockReturnValue(technician);
   technician.eq.mockReturnValue(technician);
   technician.select.mockReturnValue(technician);
   technician.single.mockResolvedValue({ error, data: error ? null : { id: technicianId, organization_id: organizationId, full_name: "Técnico de teste", employment_type: "interno", email: null, phone: null, active: true } });
+  technician.maybeSingle.mockResolvedValue({ error: null, data: { user_id: null, email: null } });
   const field = { update: vi.fn(), eq: vi.fn(), select: vi.fn(), maybeSingle: vi.fn() };
   field.update.mockReturnValue(field);
   field.eq.mockReturnValue(field);

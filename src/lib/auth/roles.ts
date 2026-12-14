@@ -17,6 +17,10 @@ export function canExecuteFieldService(role: PlatformRole): boolean {
   return role === "TECHNICIAN";
 }
 
+export function isTechnicianOnlyRoleSet(roles: readonly string[]): boolean {
+  return roles.length > 0 && roles.every((role) => role === "TECHNICIAN");
+}
+
 export function canAccessBilling(role: PlatformRole): boolean {
   return role === "SUPER_ADMIN" || role === "ORG_ADMIN" || role === "FINANCE";
 }

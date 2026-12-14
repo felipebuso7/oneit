@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { getPublicEnvironment } from "@/lib/env";
+import { isTechnicianOnlyRoleSet } from "@/lib/auth/roles";
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -37,7 +38,23 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  await supabase.auth.getUser();
+  const { data: authData } = await supabase.auth.getUser();
+  const portalRoute = pathname === "/portal" || pathname.startsWith("/portal/");
+  const technicianPortalRoute = pathname === "/portal/field" || pathname.startsWith("/portal/field/");
+  if (portalRoute && authData.user && !technicianPortalRoute) {
+    const { data: roleRows, error: rolesError } = await supabase.from("user_roles").select("role").eq("user_id", authData.user.id);
+    if (rolesError) {
+      const unavailable = new NextResponse("Não foi possível validar o perfil de acesso. Tente novamente.", { status: 503, headers: { "x-request-id": requestId } });
+      response.cookies.getAll().forEach((cookie) => unavailable.cookies.set(cookie));
+      return unavailable;
+    }
+    const roles = (roleRows ?? []).map(({ role }) => role);
+    if (isTechnicianOnlyRoleSet(roles)) {
+      const redirect = NextResponse.redirect(new URL("/portal/field", request.url), { headers: { "x-request-id": requestId } });
+      response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+      return redirect;
+    }
+  }
   return response;
 }
 

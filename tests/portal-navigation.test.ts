@@ -23,10 +23,12 @@ describe("portal navigation selection", () => {
     expect(activeNavigationHref(path!, [...hrefs].reverse())).toBe(expected);
   });
 
-  it("links the manager to scheduling without changing technician authorization", () => {
+  it("keeps manager scheduling and gives a pure technician only the field portal navigation", () => {
     const layout = readFileSync("src/app/(portal)/layout.tsx", "utf8");
     expect(layout).toContain('["Agenda Técnicos", "/portal/scheduling"]');
-    expect(layout).not.toContain('["Agenda Técnicos", "/portal/field"]');
+    expect(layout).toContain('["Agenda Técnicos", "/portal/field"]');
+    expect(layout).toContain("technicianOnly");
+    expect(layout).toContain("fieldNavigation");
   });
 
   it("links appointments and route stops to their ticket detail", () => {

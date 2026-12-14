@@ -30,7 +30,15 @@ export default async function PortalLayout({ children }: Readonly<{ children: Re
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect("/login");
 
-  const { data: collaboratorAccess } = await supabase.from("user_roles").select("role").eq("user_id", data.user.id).in("role", ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER", "AUDITOR"]);
+  const { data: roles, error: rolesError } = await supabase.from("user_roles").select("role").eq("user_id", data.user.id);
+  if (rolesError) throw new Error("Não foi possível validar as permissões do usuário.");
+  const technicianOnly = (roles ?? []).length > 0 && (roles ?? []).every(({ role }) => role === "TECHNICIAN");
+  if (technicianOnly) {
+    const fieldNavigation = [{ title: "Campo", links: [["Agenda Técnicos", "/portal/field"]] as const }];
+    return <main className="oneit-portal-shell min-h-screen"><PortalSidebar navigation={fieldNavigation} buildInfo={readBuildInfo()} /><section data-oneit-portal-sidebar-offset data-oneit-portal-content className="oneit-portal-content min-h-screen">{children}</section></main>;
+  }
+
+  const collaboratorAccess = (roles ?? []).filter(({ role }) => ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER", "AUDITOR"].includes(role));
   const canViewRequesterDirectory = (collaboratorAccess ?? []).some(({ role }) => canViewCollaborators(role));
   const visibleNavigation = navigation.map((group) => ({
     ...group,
