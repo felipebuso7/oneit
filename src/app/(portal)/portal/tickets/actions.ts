@@ -124,5 +124,6 @@ export async function cancelTicket(formData: FormData) {
   }
   revalidatePath("/portal/tickets");
   revalidatePath("/portal/field-service");
+  revalidatePath("/portal/field-service-reports");
   redirect("/portal/tickets?message=Chamado removido da fila e cancelado com histórico preservado.");
 }

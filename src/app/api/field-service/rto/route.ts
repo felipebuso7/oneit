@@ -14,8 +14,15 @@ export async function GET(request: Request) {
   const supabase = await createClient();
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError || !auth.user) return reply(401, "AUTH_REQUIRED");
-  const { data: report, error } = await supabase.from("field_service_rto_reports").select("organization_id, service_order_id").eq("id", reportId.data).single();
-  if (error || !report) return reply(404, "RTO_NOT_FOUND");
+  const { data: report, error } = await supabase.from("field_service_rto_reports")
+    .select("id, organization_id, service_order_id, ticket_id, report_version, generated_at, sha256")
+    .eq("id", reportId.data)
+    .maybeSingle();
+  if (error) return reply(503, "RTO_VALIDATION_UNAVAILABLE");
+  // RLS verifies the report's ticket and order parent with a SECURITY DEFINER
+  // predicate. This keeps direct ID access tenant-scoped without requiring
+  // FINANCE users to have general SELECT access to ticket rows.
+  if (!report) return reply(404, "RTO_NOT_FOUND");
   const { data: role, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id).eq("organization_id", report.organization_id).in("role", ["SUPER_ADMIN", "ORG_ADMIN", "MANAGER", "FINANCE"]).limit(1).maybeSingle();
   if (roleError) return reply(503, "RTO_AUTHORIZATION_UNAVAILABLE");
   if (!role) return reply(403, "RTO_NOT_AUTHORIZED");
@@ -48,6 +55,8 @@ export async function POST(request: Request) {
     if (error.message.includes("RTO_REVIEW_REQUIRED")) return reply(409, "RTO_REVIEW_REQUIRED");
     if (error.message.includes("RTO_NOT_AUTHORIZED")) return reply(403, "RTO_NOT_AUTHORIZED");
     if (error.message.includes("RTO_DATA_INCOMPLETE")) return reply(422, "RTO_DATA_INCOMPLETE");
+    if (error.message.includes("RTO_PARENT_TICKET_CANCELLED")) return reply(409, "RTO_PARENT_TICKET_CANCELLED");
+    if (error.message.includes("RTO_PARENT_TICKET_NOT_FOUND") || error.message.includes("RTO_PARENT_ORDER_NOT_FOUND") || error.message.includes("RTO_PARENT_INTEGRITY")) return reply(422, "RTO_PARENT_INTEGRITY");
     return reply(503, "RTO_UNAVAILABLE");
   }
   try {
