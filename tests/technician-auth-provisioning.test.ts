@@ -106,6 +106,7 @@ describe("provisionamento do acesso de técnicos", () => {
     expect(sql).toContain("TECHNICIAN_AUTH_EMAIL_MISMATCH");
     expect(sql).toContain("TECHNICIAN_AUTH_ROLE_CONFLICT");
     expect(sql).toContain("TECHNICIAN_PORTAL_ACCESS_PROVISIONED");
+    expect(sql).toContain("#variable_conflict use_column");
     expect(sql).toContain("from public, anon, authenticated");
     expect(sql).toContain("to service_role");
     expect(sql).toContain("public.is_ticket_assigned_to_current_user(ticket_record.assigned_technician_id)");

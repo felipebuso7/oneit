@@ -157,6 +157,7 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
+#variable_conflict use_column
 declare
   technician_record public.technicians%rowtype;
   profile_record public.user_profiles%rowtype;
