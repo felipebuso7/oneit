@@ -51,9 +51,41 @@ describe("dashboard operacional", () => {
   it("limita rankings a cinco linhas e exclui estados não operacionais", () => {
     const tickets = Array.from({ length: 7 }, (_, index) => ({ id: String(index), organization_id: "org-1", location_id: `loc-${index}`, service_type_code: `SVC-${index}`, category_code: null, assigned_technician_id: null, operational_status: "IN_PROGRESS", administrative_status: "OPEN", opened_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" }));
     tickets.push({ id: "cancelled", organization_id: "org-1", location_id: "loc-cancelled", service_type_code: "CANCELLED-SERVICE", category_code: null, assigned_technician_id: null, operational_status: "CANCELLED", administrative_status: "CLOSED", opened_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z" });
-    const metrics = operationalDashboardMetrics({ tickets, locations: tickets.map((ticket) => ({ id: ticket.location_id, name: ticket.location_id, region_id: null })), regions: [], technicians: [], materials: [], travel: [], closedEvents: [], fromMs: null, toMs: null });
+    const metrics = operationalDashboardMetrics({
+      tickets: tickets.map(t => ({ ...t, service_offering_id: t.id, offering: { id: t.id, name: t.service_type_code, code: t.service_type_code } })),
+      orders: tickets.map(t => ({ id: t.id, organization_id: t.organization_id, ticket_id: t.id, status: "IN_SERVICE" })),
+      locations: tickets.map((ticket) => ({ id: ticket.location_id, name: ticket.location_id, region_id: null })), regions: [], technicians: [], materials: [], travel: [], closedEvents: [], fromMs: null, toMs: null });
     expect(metrics.charts.topServices).toHaveLength(5);
     expect(metrics.metadata.rankingTotals.topServices).toBe(7);
     expect(metrics.charts.topServices.some((row) => row.label === "CANCELLED-SERVICE")).toBe(false);
   });
+});
+
+
+it("conta OS distintas por serviço oficial e separa o total de chamados do período", () => {
+  const ticket = { id: "a", organization_id: "org", location_id: "l", assigned_technician_id: null,
+    operational_status: "ASSIGNED", administrative_status: "OPEN", opened_at: "2026-12-01T12:00:00Z",
+    updated_at: "2026-12-01T12:00:00Z", service_type_code: "02", category_code: null,
+    service_offering_id: "svc", offering: { id: "svc", code: "02", name: "Reparo de ponto de rede" } };
+  const order = { id: "1", ticket_id: "a", organization_id: "org", status: "DISPATCHED" };
+  const input = {
+    tickets: [ticket, { ...ticket, id: "b", operational_status: "CANCELLED" },
+      { ...ticket, id: "c", administrative_status: "CLOSED" },
+      { ...ticket, id: "d", service_offering_id: null, offering: null },
+      { ...ticket, id: "e", service_offering_id: "other", offering: { ...ticket.offering, id: "other", code: "01" } }],
+    orders: [order, order, { ...order, id: "2" }, { ...order, id: "3", organization_id: "other" },
+      ...["COMPLETED", "VALIDATED", "CANCELLED"].map(status => ({ ...order, id: status, status })),
+      ...["b","c","d","e","missing"].map(ticket_id => ({ ...order, id: ticket_id, ticket_id }))],
+    locations: [], regions: [], technicians: [], materials: [], travel: [], closedEvents: [], fromMs: null, toMs: null
+  };
+  const result = operationalDashboardMetrics(input);
+  expect(result.metadata.recordsConsidered).toBe(4);
+  expect(result.charts.topServices).toMatchObject([
+    { service_id: "svc", label: ticket.offering.name, value: 2 },
+    { service_id: "other", label: ticket.offering.name, value: 1 },
+    { service_id: null, label: "Serviço não identificado", value: 1 }
+  ]);
+  const empty = operationalDashboardMetrics({ ...input, fromMs: Date.parse("2026-12-02T00:00:00Z") });
+  expect(empty.metadata.recordsConsidered).toBe(0);
+  expect(empty.charts.topServices).toEqual([]);
 });
