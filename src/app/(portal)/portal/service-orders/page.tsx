@@ -37,10 +37,10 @@ export default async function ServiceOrdersPage({ searchParams }: PageProps) {
   );
 
   const statusTone = (status: string) => status === "COMPLETED" ? "success" as const : status === "IN_PROGRESS" ? "info" as const : status === "CANCELLED" ? "danger" as const : "neutral" as const;
-  return <main className="mx-auto max-w-6xl space-y-6 p-6 sm:p-8">
+  return <main className="mx-auto max-w-6xl [&_select]:min-w-0 [&_select]:max-w-full [overflow-wrap:anywhere] space-y-6 p-6 sm:p-8">
     <OneitPageHeader eyebrow="Field Service · Despacho" title="Ordens de serviço" description="Crie uma ordem a partir do chamado e despache para um técnico responsável." />
     {message && <p role="status" className="rounded-lg border border-cyan-200 bg-cyan-50 px-4 py-3 text-sm text-cyan-900">{message}</p>}
-    <form action={createServiceOrder} className="grid gap-4 rounded-xl border bg-white p-5 md:grid-cols-[1fr_auto_auto]">
+    <form action={createServiceOrder} className="grid gap-4 rounded-xl border bg-white p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] [&>*]:min-w-0">
       <label className="grid gap-1 text-sm font-medium">Chamado<select name="ticketId" required className="rounded-lg border px-3 py-2 font-normal"><option value="">Selecione o chamado</option>{(tickets ?? []).map((ticket) => <option key={ticket.id} value={ticket.id}>{ticket.ticket_number} · {ticket.title}</option>)}</select></label>
       <label className="grid gap-1 text-sm font-medium">Agenda inicial<input name="scheduledAt" type="datetime-local" className="rounded-lg border px-3 py-2 font-normal" /></label>
       <div className="flex items-end"><OneitButton type="submit" className="w-full">Criar OS</OneitButton></div>
