@@ -68,7 +68,7 @@ describe("RTO Field Service", () => {
     expect(snapshot.distance_one_way_km).toBe(5.3);
     expect(snapshot.estimated_return_km).toBe(5.3);
     expect(snapshot.estimated_total_km).toBe(10.6);
-    expect((await import("node:fs/promises")).readFile("src/domain/reports/pdf.ts", "utf8")).resolves.toContain("SOMATÓRIA DA DISTÂNCIA PERCORRIDA");
+    await expect((await import("node:fs/promises")).readFile("src/domain/reports/pdf.ts", "utf8")).resolves.toContain("SOMATÓRIA DA DISTÂNCIA PERCORRIDA");
     expect((await renderFieldServiceRtoPdf(snapshot)).byteLength).toBeGreaterThan(0);
   });
 

@@ -137,7 +137,7 @@ html[data-oneit-portal-sidebar="expanded"] { --oneit-portal-sidebar-width: 16rem
   .oneit-portal-sidebar-light { width: 4.5rem !important; padding-left: 0.5rem; padding-right: 0.5rem; }
   .oneit-sidebar-logo { height: 4.5rem; }
   .oneit-sidebar-logo img { height: 2.25rem; width: 3.25rem; }
-  .oneit-sidebar-group { justify-content: center; padding-left: 0.5rem; padding-right: 0.5rem; }
+  .oneit-sidebar-group { justify-content: center; min-height: 44px; padding-inline: 0; }
   .oneit-sidebar-group span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
   .oneit-sidebar-group span:last-child { display: none; }
   .oneit-sidebar-links { margin-left: 0; border-left: 0; padding-left: 0; }
