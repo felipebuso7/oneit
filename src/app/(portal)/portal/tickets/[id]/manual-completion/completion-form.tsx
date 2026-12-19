@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { Signature } from "./signature";
 import { useRouter } from "next/navigation";
 import { submitManualCompletion, uploadManualEvidence } from "./actions";
 
@@ -12,15 +13,15 @@ const fields = [
   ["solution", "Solução aplicada", 0, 800],
   ["notes", "Observações", 0, 800],
   ["pending", "Pendências", 0, 800],
-  ["customerConfirmation", "Confirmação do cliente (nome e registro da confirmação)", 3, 300],
   ["reason", "Motivo do registro manual", 10, 2000],
 ] as const;
-const control = "rounded-lg border border-slate-300 bg-white p-2";
+const control = "w-full min-w-0 rounded-lg border border-slate-300 bg-white p-2";
 
-export function ManualCompletionForm({ ticketId, version, orderId, catalog, author }: {
-  ticketId: string; version: number; orderId: string; catalog: Material[]; author: string;
+export function ManualCompletionForm({ ticketId, version, orderId, catalog, author, technician }: {
+  ticketId: string; version: number; orderId: string; catalog: Material[]; author: string; technician:string|null;
 }) {
   const [items, setItems] = useState<{ id: string; unit: string; quantity: string }[]>([]);
+  const [signature,setSignature] = useState("");
   const [photos, setPhotos] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [review, setReview] = useState<FormData | null>(null);
@@ -30,6 +31,11 @@ export function ManualCompletionForm({ ticketId, version, orderId, catalog, auth
   const uploads = useRef(new Map<File, NonNullable<Awaited<ReturnType<typeof uploadManualEvidence>>>>());
   const router = useRouter();
   useEffect(() => () => previews.forEach(URL.revokeObjectURL), [previews]);
+  function replacePhotos(next:File[]) {
+    setPhotos(next);
+    setPreviews(next.map(file=>URL.createObjectURL(file)));
+    setError("");
+  }
   async function confirm(form: FormData) {
     if (!review || locked.current || form.get("confirm") !== "on") return;
     locked.current = true;
@@ -68,6 +74,8 @@ export function ManualCompletionForm({ ticketId, version, orderId, catalog, auth
     <form hidden={Boolean(review)} className="space-y-4" onSubmit={(event) => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
+      if (!signature) {setError("Anexe a assinatura ou assine no quadro antes de revisar.");return;}
+      data.set("signatureDataUrl",signature);
       data.delete("photos");
       data.set("materials", JSON.stringify(items));
       setError("");
@@ -79,10 +87,17 @@ export function ManualCompletionForm({ ticketId, version, orderId, catalog, auth
       <input type="hidden" name="finalStatus" value="TECHNICALLY_COMPLETED" />
       <p className="text-sm">Responsável pelo registro: {author}</p>
       <p className="text-sm">Situação após o envio: concluído tecnicamente, aguardando validação.</p>
-      {fields.map(([name, label, min, max]) => <label key={name} className="grid gap-1 text-sm">
-        {label}{min ? " (obrigatório)" : ""}
+      <h2 className="font-semibold">Atendimento realizado</h2>
+      {fields.filter(([, , min])=>min>0).map(([name, label, min, max]) => <label key={name} className="grid gap-1 text-sm">
+        {label}{min ? " (mínimo de "+min+" caracteres)" : " (opcional)"}
         <textarea name={name} required={min > 0} minLength={min} maxLength={max} rows={name === "execution" ? 4 : 2} className={control} />
       </label>)}
+      <details className="space-y-2">
+        <summary className="cursor-pointer text-sm font-medium">Causa, solução, observações e pendências (opcional)</summary>
+        {fields.filter(([, , min])=>min===0).map(([name,label,,max])=><label key={name} className="grid gap-1 text-sm">{label}
+          <textarea className={control} rows={2} maxLength={max} name={name}/>
+        </label>)}
+      </details>
       <label className="grid gap-1 text-sm">Data e hora da conclusão (São Paulo)
         <input required type="datetime-local" name="finishedAt" className={control} />
       </label>
@@ -113,19 +128,21 @@ export function ManualCompletionForm({ ticketId, version, orderId, catalog, auth
       </fieldset>
       <label className="grid gap-1 text-sm">Fotos e evidências (até oito imagens de 4 MB)
         <input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" onChange={(event) => {
-          const selected = Array.from(event.target.files ?? []);
+          const selected = [...photos,...Array.from(event.target.files ?? [])];
+          event.target.value="";
           const invalid = selected.length > 8 || selected.some((file) => file.size > 4194304 || !["image/jpeg", "image/png", "image/webp"].includes(file.type));
-          event.target.setCustomValidity(invalid ? "Escolha até oito imagens JPEG, PNG ou WebP de até 4 MB." : "");
-          setPhotos(invalid ? [] : selected);
-          setPreviews(invalid ? [] : selected.map((file) => URL.createObjectURL(file)));
+          if (invalid) { setError("Escolha até oito imagens JPEG, PNG ou WebP de até 4 MB.");return; }
+          replacePhotos(selected);
         }} />
       </label>
+      <Signature technician={technician} onChange={setSignature}/>
       <button className="oneit-btn oneit-btn--primary">Revisar conclusão</button>
     </form>
     {review ? <section className="space-y-4" aria-labelledby="review-title">
       <h2 id="review-title" className="text-lg font-semibold">Revisão da conclusão</h2>
       <dl className="space-y-3 break-words text-sm">
         {fields.map(([name, label]) => <div key={name}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap">{String(review.get(name) || "Não informado")}</dd></div>)}
+        <div><dt className="font-semibold">Assinatura</dt><dd>{review.get("signerRole")==="TECHNICIAN" ? "Técnico: "+technician+" · "+review.get("noCustomerReason") : "Solicitante: "+review.get("signerName")}</dd></div>
         <div><dt className="font-semibold">Responsável</dt><dd>{author}</dd></div>
         <div><dt className="font-semibold">Data e hora (São Paulo)</dt><dd>{String(review.get("finishedAt")).replace("T", " · ")}</dd></div>
         <div><dt className="font-semibold">Situação</dt><dd>Concluído tecnicamente, aguardando validação</dd></div>
@@ -144,6 +161,7 @@ export function ManualCompletionForm({ ticketId, version, orderId, catalog, auth
     {photos.length ? <ul aria-label="Prévia das evidências" className="mt-4 grid gap-3 sm:grid-cols-2">
       {photos.map((file, index) => <li key={index} className="break-words text-sm">
         {previews[index] ? <a className="text-sky-900 underline" href={previews[index]} target="_blank" rel="noreferrer">{file.name} · Visualizar</a> : file.name}
+        {!review && <button type="button" className="ml-2 underline" onClick={()=>replacePhotos(photos.filter((_,i)=>i!==index))}>Remover foto</button>}
         <p>{author} · {new Date(file.lastModified).toLocaleDateString("pt-BR")} (data do arquivo)</p>
       </li>)}
     </ul> : null}
